@@ -7,6 +7,7 @@ from jax import hessian, grad, vmap
 from jax import numpy as np
 from numpy.polynomial.hermite import herm2poly
 from tqdm import tqdm
+from opt_plot import plot_optimization
 import jax
 # double precision: in float32 the energy is only accurate to ~5e-7, too coarse for the 1e-10 check
 jax.config.update("jax_enable_x64", True)
@@ -365,7 +366,9 @@ def sample_mcmc(logpsi, n_particles, n_samples, n_discard, step_size, n_up, n_ch
 # The chains continue from one iteration to the next (Z0), so only the first run needs a full thermalisation.
 # The energies of the iterations are noisy (few samples each): for the final energy do one long sample_mcmc run at the result.
 # Returns the final a_k and the energy and its error at every iteration (to check convergence)
-def optimize_jastrow(logpsi, n_particles, n_up, V0, params=None, n_iter=30, lr=0.5, n_samples=50, n_discard=200, n_chains=100, step_size=0.5):
+# plot=True shows the energy at every iteration (opt_plot.plot_optimization); title labels the plot (default: wavefunction, N, V0)
+def optimize_jastrow(logpsi, n_particles, n_up, V0, params=None, n_iter=30, lr=0.5, n_samples=50, n_discard=200, n_chains=100, step_size=0.5,
+                     plot=True, title=None):
     params = onp.zeros(len(S_K)) if params is None else onp.array(params, dtype=float)
     Z, energies = None, []
     for it in tqdm(range(n_iter), desc="optimization"):
@@ -374,6 +377,8 @@ def optimize_jastrow(logpsi, n_particles, n_up, V0, params=None, n_iter=30, lr=0
         Z = res["Z"]
         params = params - lr * onp.linalg.solve(res["hessian"], res["gradient"])
         energies.append((res["energy"]["mean"][-1], res["energy"]["error"][-1]))
+    if plot:
+        plot_optimization(energies, f"{getattr(logpsi, '__name__', 'logpsi')}, N={n_particles} ({n_up} up), V0={V0:.4g}" if title is None else title)
     return params, onp.array(energies)
 
 def n_exact(r):

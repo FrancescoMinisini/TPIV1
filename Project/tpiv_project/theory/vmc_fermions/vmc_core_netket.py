@@ -24,6 +24,8 @@ from jax import numpy as jnp
 from jax.flatten_util import ravel_pytree
 from numpy.polynomial.hermite import herm2poly
 
+from opt_plot import plot_optimization
+
 # double precision: in float32 the energy is only accurate to ~5e-7, too coarse for the 1e-10 Stage 1 check
 jax.config.update("jax_enable_x64", True)
 
@@ -353,7 +355,7 @@ def _log_derivatives(apply_fun, variables, x):
 
 
 def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, n_iter=30, lr=0.5, preconditioner=None, n_chains=1000,
-                     n_samples=50, n_discard=10, n_thermalise=200, sigma=0.3, seed=0, progress=True):
+                     n_samples=50, n_discard=10, n_thermalise=200, sigma=0.3, seed=0, progress=True, plot=True, title=None):
     """Optimize the a_k with NetKet's VMC driver: a <- a - lr P^-1 dE/da, one short sampling per iteration.
 
     preconditioner: None = KineticMetric() (Newton step, as vmc_core); any NetKet preconditioner works too, e.g.
@@ -362,8 +364,10 @@ def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, 
     agp=True optimizes the AGP weights c too (c=None starts from the closed-shell Slater determinant).
     The chains continue from one iteration to the next, so only the first sampling needs a full thermalisation.
     The energies of the iterations are noisy (few samples each): for the final energy do one long run_vmc at the result.
-    Returns the final parameters {"a": a_k (, "c": c_s)}, to pass on as run_vmc(..., **params), and (energy, sigma) at
-    every iteration, shape (n_iter, 2), to check convergence.
+    Returns the final parameters {"a": a_k (, "c": c_s)}, to pass on as run_vmc(..., **params), and (energy, error) at
+    every iteration, shape (n_iter, 2), to check convergence (error: error of the mean, NetKet logs it as "Sigma").
+    plot=True shows that energy at every iteration (opt_plot.plot_optimization); title labels the plot (default: N, V0,
+    wavefunction).
     """
     hi = make_hilbert(n_up, n_down)
     H = make_hamiltonian(hi, V0)
@@ -377,6 +381,9 @@ def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, 
     log = nk.logging.RuntimeLog()
     driver.run(n_iter=n_iter, out=log, show_progress=progress)
     energies = onp.stack([onp.asarray(log["Energy"]["Mean"]).real, onp.asarray(log["Energy"]["Sigma"])], axis=-1)
+    if plot:
+        wf = "AGP" if agp else "paired" if paired else "Slater"
+        plot_optimization(energies, f"N={n_up}+{n_down}, V0={V0:.4g}, {wf}-Jastrow" if title is None else title)
     return {k: onp.asarray(v) for k, v in vs.parameters.items()}, energies
 
 
