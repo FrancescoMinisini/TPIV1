@@ -35,6 +35,9 @@ CHUNK_SIZE = 8192
 # Jastrow widths s_k: fixed, geometrically spaced between R0/2 and 2.5; only the a_k are variational
 S_K = onp.geomspace(R0 / 2, 2.5, 8)
 
+# AGP pair orbital: shells 0..AGP_SHELLS-1 of the trap (10 orbitals for 4 shells), one weight c_s per shell
+AGP_SHELLS = 4
+
 # N=4 (2+2) open shell, paired state: Psi = sum_{p=x,y} D_up[phi_0,phi_p] D_down[phi_0,phi_p] e^J
 # each entry is one term: (orbitals of the up particles, orbitals of the down particles)
 PAIRED_DETS = (
@@ -92,6 +95,15 @@ class SlaterJastrow(nn.Module):
     (vmc_core.logpsi_paired). The only variational parameters are the Jastrow coefficients, params = {"a": (8,)},
     initialized to 0, i.e. the Stage 1 wavefunction.
 
+    agp=True replaces the determinants by the AGP (antisymmetrized geminal power, n_up = n_down) with an s-wave pair orbital
+        Psi = det[ phi(r_i up, r_j down) ] e^J,   phi(r, r') = sum_s c_s sum_{k in shell s} phi_k(r) phi_k(r')
+    sum_{k in shell s} phi_k(r) phi_k(r') is rotation invariant, so the pairs have zero total angular momentum
+    (s-wave). c_0 = 1 is fixed (the overall scale of Psi is irrelevant), params["c"] = (c_1, ..., c_{S-1}).
+    By Cauchy-Binet det[A C B^T] = sum over n-subsets K of orbitals of prod_{k in K} c_k det A_K det B_K: a sum of
+    D_up D_down over every way of putting the n pairs in the orbitals. c_s = 1 up to the Fermi shell and 0 above (the
+    initialization) gives back the closed-shell Slater determinant; c_s > 0 above the Fermi shell scatters pairs across
+    the shell gap, as in BCS.
+
     The model is real: it returns log|Psi| and drops the sign. NetKet samples |Psi|^2 = e^{2 log|Psi|}, and the local
     energy only needs the derivatives of log|Psi|, which equal those of log Psi away from the nodes (the sign is
     piecewise constant), so nothing is lost for H.
@@ -100,6 +112,8 @@ class SlaterJastrow(nn.Module):
     n_down: int
     dets: tuple | None = None
     widths: tuple = tuple(S_K)
+    agp: bool = False
+    agp_shells: int = AGP_SHELLS
     signed: bool = False          # True: return (log|Psi|, sign of Psi), for the ratios Psi(R')/Psi(R) of the momentum estimators
 
     @nn.compact
@@ -107,6 +121,11 @@ class SlaterJastrow(nn.Module):
         a = self.param("a", nn.initializers.zeros, (len(self.widths),), jnp.float64)
         Z = x.reshape(*x.shape[:-1], self.n_up + self.n_down, D)
         up, down = Z[..., :self.n_up, :], Z[..., self.n_up:, :]
+
+        if self.agp:
+            log_det, sign = self._agp(up, down)
+            log_psi = log_det + jastrow_basis(up, down, self.widths) @ a
+            return (log_psi, sign) if self.signed else log_psi
 
         dets = self.dets if self.dets is not None else ((occupied_orbitals(self.n_up), occupied_orbitals(self.n_down)),)
         logs, signs = [], []
@@ -124,6 +143,18 @@ class SlaterJastrow(nn.Module):
 
         log_psi = log_det + jastrow_basis(up, down, self.widths) @ a
         return (log_psi, sign) if self.signed else log_psi
+
+    def _agp(self, up, down):
+        assert self.n_up == self.n_down, "AGP needs n_up = n_down"
+        labels = occupied_orbitals(self.agp_shells * (self.agp_shells + 1) // 2)      # all orbitals of the shells
+        shell = onp.array([nx + ny for nx, ny in labels])
+        s_F = shell[len(occupied_orbitals(self.n_up)) - 1]                           # Fermi shell
+        c0 = jnp.asarray((onp.arange(1, self.agp_shells) <= s_F).astype(float))
+        c = self.param("c", lambda key, shape, dtype: c0, (self.agp_shells - 1,), jnp.float64)
+        weights = jnp.concatenate([jnp.ones(1), c])[shell]
+        F = jnp.einsum("...ik,k,...jk->...ij", orbital_values(up, labels), weights, orbital_values(down, labels))
+        sign, log_det = jnp.linalg.slogdet(F)
+        return log_det, sign
 
 
 def _slogdet(Z, labels):
@@ -167,7 +198,7 @@ def make_hamiltonian(hi, V0):
 
 # ---------------------------------------------------------------- variational state
 
-def make_vstate(hi, a=None, paired=False, n_chains=1000, n_samples=400, n_discard=100, sigma=0.3, sweep_size=None,
+def make_vstate(hi, a=None, c=None, paired=False, agp=False, n_chains=1000, n_samples=400, n_discard=100, sigma=0.3, sweep_size=None,
                 seed=0, chunk_size=CHUNK_SIZE):
     """MCState sampling |Psi|^2 with Gaussian all-particle moves.
 
@@ -178,7 +209,7 @@ def make_vstate(hi, a=None, paired=False, n_chains=1000, n_samples=400, n_discar
     chunk_size: evaluate the local energy (and its gradient) in chunks of this many samples, to bound memory
     """
     n_up, n_down = hi.n_per_spin
-    model = SlaterJastrow(n_up, n_down, dets=PAIRED_DETS if paired else None)
+    model = SlaterJastrow(n_up, n_down, dets=PAIRED_DETS if paired else None, agp=agp)
     sampler = nk.sampler.MetropolisGaussian(hi, sigma=sigma, n_chains=n_chains, sweep_size=sweep_size, dtype=jnp.float64)
     n_total = n_chains * n_samples
     if chunk_size is not None:
@@ -186,8 +217,11 @@ def make_vstate(hi, a=None, paired=False, n_chains=1000, n_samples=400, n_discar
         chunk_size = max(c for c in range(1, min(chunk_size, n_total) + 1) if n_total % c == 0)
     vs = nk.vqs.MCState(sampler, model, n_samples=n_total, n_discard_per_chain=n_discard,
                         seed=seed, sampler_seed=seed + 1, chunk_size=chunk_size)
-    if a is not None:
-        vs.parameters = {"a": jnp.asarray(a, dtype=jnp.float64)}
+    params = dict(vs.parameters)
+    for name, value in (("a", a), ("c", c)):
+        if value is not None:
+            params[name] = jnp.asarray(value, dtype=jnp.float64)
+    vs.parameters = params
     return vs
 
 
@@ -201,9 +235,9 @@ def make_vstate(hi, a=None, paired=False, n_chains=1000, n_samples=400, n_discar
 #   pair       : (r, P) opposite-spin pair distribution P_updown(r), per pair and per unit area (integral over d^2r = 1)
 #   density    : (r, n, error) radial density, integral over d^2r = N, error from the spread of the chains
 #   vstate     : the MCState, to continue sampling or to look at vs.samples
-def run_vmc(n_up, n_down, V0=0.0, a=None, paired=False, measures=("energy", "acceptance"), **kwargs):
+def run_vmc(n_up, n_down, V0=0.0, measures=("energy", "acceptance"), **kwargs):
     hi = make_hilbert(n_up, n_down)
-    vs = make_vstate(hi, a=a, paired=paired, **kwargs)
+    vs = make_vstate(hi, **kwargs)
     return measure(vs, make_hamiltonian(hi, V0), measures)
 
 
@@ -280,32 +314,60 @@ class KineticMetric:
     hardly fluctuate, S_kk ~ 1e-5 and S^-1 throws a_k to ~1e100 in one step. In M the same Gaussians come with
     |grad O_k|^2 ~ 1/s_k^2, the curvature is large and the step small, as it should be.
     diag_shift is added to the diagonal of M (0 = plain Newton step, as in vmc_core).
+
+    The AGP weights c (any parameter other than "a") change the nodes: there O_c ~ 1/(distance to the node) and <M> is
+    infinite. For them the Hessian is taken as 2 gap S (exact for mixing in a state at energy gap above, S = covariance
+    of O_c); gap = 2 hbar omega is the energy to lift a pair by one shell. Blocks a-c of the Hessian are dropped.
     """
 
-    def __init__(self, diag_shift=0.0):
-        self.diag_shift = diag_shift
+    def __init__(self, diag_shift=0.0, gap=2.0, sr_shift=1e-4):
+        self.diag_shift, self.gap, self.sr_shift = diag_shift, gap, sr_shift
 
     def __call__(self, vstate, gradient, step=None):
         # vstate.samples are the ones the driver has just used for the gradient
-        M = kinetic_metric(vstate.model.apply, vstate.variables, vstate.samples.reshape(-1, vstate.hilbert.size))
+        x = vstate.samples.reshape(-1, vstate.hilbert.size)
         g, unravel = ravel_pytree(gradient)
-        return unravel(jnp.linalg.solve(M + self.diag_shift * jnp.eye(len(g)), g))
+        is_a = onp.asarray(ravel_pytree({k: jnp.full(jnp.shape(v), k == "a") for k, v in gradient.items()})[0], bool)
+        ia, ic = onp.where(is_a)[0], onp.where(~is_a)[0]
+        M = kinetic_metric(vstate.model.apply, vstate.variables, x)[onp.ix_(ia, ia)]
+        dp = jnp.zeros_like(g).at[ia].set(jnp.linalg.solve(M + self.diag_shift * jnp.eye(len(ia)), g[ia]))
+        if len(ic):
+            O = log_derivatives(vstate.model.apply, vstate.variables, x)[:, ic]
+            O = O - O.mean(0)
+            S = O.T @ O / len(O)
+            dp = dp.at[ic].set(jnp.linalg.solve(2 * self.gap * S + self.sr_shift * jnp.eye(len(ic)), g[ic]))
+        return unravel(dp)
 
 
-def optimize_jastrow(n_up, n_down, V0, a=None, paired=False, n_iter=30, lr=0.5, preconditioner=None, n_chains=1000,
+# O_k(x) = d ln psi / d theta_k at every sample, (n_samples, n_params)
+def log_derivatives(apply_fun, variables, x, chunk_size=CHUNK_SIZE):
+    return jnp.concatenate([_log_derivatives(apply_fun, variables, x[i:i + chunk_size])
+                            for i in range(0, len(x), chunk_size)])
+
+
+@partial(jax.jit, static_argnums=0)
+def _log_derivatives(apply_fun, variables, x):
+    def O(xi):
+        return ravel_pytree(jax.grad(lambda p: apply_fun({**variables, "params": p}, xi))(variables["params"]))[0]
+    return jax.vmap(O)(x)
+
+
+def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, n_iter=30, lr=0.5, preconditioner=None, n_chains=1000,
                      n_samples=50, n_discard=10, n_thermalise=200, sigma=0.3, seed=0, progress=True):
     """Optimize the a_k with NetKet's VMC driver: a <- a - lr P^-1 dE/da, one short sampling per iteration.
 
     preconditioner: None = KineticMetric() (Newton step, as vmc_core); any NetKet preconditioner works too, e.g.
                     nk.optimizer.SR(diag_shift=...), but see KineticMetric for why SR is unstable for this Jastrow.
     a=None starts from a_k = 0 (Stage 1); for N > 2 pass the optimized N=2 parameters.
+    agp=True optimizes the AGP weights c too (c=None starts from the closed-shell Slater determinant).
     The chains continue from one iteration to the next, so only the first sampling needs a full thermalisation.
     The energies of the iterations are noisy (few samples each): for the final energy do one long run_vmc at the result.
-    Returns the final a_k and (energy, error) at every iteration, shape (n_iter, 2), to check convergence.
+    Returns the final parameters {"a": a_k (, "c": c_s)}, to pass on as run_vmc(..., **params), and (energy, sigma) at
+    every iteration, shape (n_iter, 2), to check convergence.
     """
     hi = make_hilbert(n_up, n_down)
     H = make_hamiltonian(hi, V0)
-    vs = make_vstate(hi, a=a, paired=paired, n_chains=n_chains, n_samples=n_samples, n_discard=n_thermalise,
+    vs = make_vstate(hi, a=a, c=c, paired=paired, agp=agp, n_chains=n_chains, n_samples=n_samples, n_discard=n_thermalise,
                      sigma=sigma, seed=seed)
     vs.sample()
     vs.n_discard_per_chain = n_discard
@@ -315,7 +377,7 @@ def optimize_jastrow(n_up, n_down, V0, a=None, paired=False, n_iter=30, lr=0.5, 
     log = nk.logging.RuntimeLog()
     driver.run(n_iter=n_iter, out=log, show_progress=progress)
     energies = onp.stack([onp.asarray(log["Energy"]["Mean"]).real, onp.asarray(log["Energy"]["Sigma"])], axis=-1)
-    return onp.asarray(vs.parameters["a"]), energies
+    return {k: onp.asarray(v) for k, v in vs.parameters.items()}, energies
 
 
 # ---------------------------------------------------------------- momentum correlations
