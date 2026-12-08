@@ -117,13 +117,13 @@ for EB in [0.3, 1.0, 2.5]:
 
     print(f"EB={EB}: V0={V0:.6f}, E_free={E_free:.6f}, E2_trapped={E2:.6f}")
 
-# Plot wavefunctions: solid = untrapped, dashed = trapped (same color per EB)
-for EB, (V0, E2, f_free, f_trap) in results.items():
-    line, = plt.plot(r, f_free, label=f"EB={EB} untrapped")
-    plt.plot(r, f_trap, "--", color=line.get_color(), label=f"EB={EB} trapped")
+# # Plot wavefunctions: solid = untrapped, dashed = trapped (same color per EB)
+# for EB, (V0, E2, f_free, f_trap) in results.items():
+#     line, = plt.plot(r, f_free, label=f"EB={EB} untrapped")
+#     plt.plot(r, f_trap, "--", color=line.get_color(), label=f"EB={EB} trapped")
 
-plt.xlim(0, 4)
-plt.xlabel("r")
-plt.ylabel("f0(r)")
-plt.legend()
-plt.show()
+# plt.xlim(0, 4)
+# plt.xlabel("r")
+# plt.ylabel("f0(r)")
+# plt.legend()
+# plt.show()
