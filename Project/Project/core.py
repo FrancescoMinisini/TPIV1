@@ -73,6 +73,7 @@ class AGPJastrow(nn.Module):
     n_down: int
     extra_shells: int = 1
     jastrow_sum_cutoff: int = 8
+    pair_tail: float = 0.05
 
     def setup(self):
 
@@ -84,7 +85,9 @@ class AGPJastrow(nn.Module):
 
         self.labels = occupied_orbitals(K)
         
-        self.G = self.param("G", lambda key: jnp.eye(K, dtype=jnp.float64))
+        self.n_pairs = min(self.n_up, self.n_down)
+        self.un_pairs = min(self.n_up, self.n_down)
+        self.G = self.param("G",lambda key: jnp.diag( jnp.where( jnp.arange(K) < self.n_pairs, 1.0, self.pair_tail )))
         self.a = self.param("A", lambda key: jnp.zeros((self.jastrow_sum_cutoff,), dtype= jnp.float64))
         if self.n_unpaired > 0:
             self.U = self.param( "U", lambda key: jnp.eye(K, dtype=jnp.float64)[ :, self.n_pairs:self.n_pairs+self.n_unpaired])
@@ -204,43 +207,54 @@ def potential(x, *, n_up, n_down, V0, R0):
     return trap - V0*jnp.sum(4*q/(1+q)**2)
 
 
-def build_system(
-    n_up=2, n_down=2, V0=0.0, R0=0.1, paired=False,
-    n_chains=100, samples_per_chain=50, sigma=0.3,
-    sweep_size=10, discard=200, seed=1, a_init=None, chunk_size=None,
-):
+def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ):
     """Create the continuum Hilbert space, H, V, and MC variational state."""
     if R0 <= 0 or V0 < 0:
         raise ValueError("Require R0 > 0 and V0 >= 0.")
     if min(n_up, n_down) < 1:
         raise ValueError("Require n_up > 0 and n_down > 0.")
-    # New NetKet continuum API; old releases used nk.hilbert.Particle.
-    if hasattr(nk.experimental, "geometry") and hasattr(nk.experimental.hilbert, "Particle"):
-        geometry = nk.experimental.geometry.FreeSpace(d=2)
-        hi = nk.experimental.hilbert.Particle(
-            N=(n_up, n_down), geometry=geometry)
-    else:
-        hi = nk.hilbert.Particle(
-            N=n_up+n_down, L=(np.inf, np.inf), pbc=False)
+    if extra_shells < 0:
+        raise ValueError("extra_shells must be nonnegative.")
 
-    V = nk.operator.PotentialEnergy(
-        hi, partial(potential, n_up=n_up, n_down=n_down, V0=V0, R0=R0))
+    # Hilbert space
+    geometry = nk.experimental.geometry.FreeSpace(d=2)
+
+    hi = nk.experimental.hilbert.Particle( N=(n_up, n_down), geometry=geometry )
+
+    # Hamiltonian
+    V = nk.operator.PotentialEnergy( hi, partial( potential, n_up=n_up, n_down=n_down, V0=V0, R0=R0 ))
     H = nk.operator.KineticEnergy(hi, mass=1.0) + V
 
-    model = AGPJastrow(n_up, n_down, n_shells=)
-    sampler = nk.sampler.MetropolisGaussian(
-        hi, sigma=sigma, n_chains=n_chains, sweep_size=sweep_size,
-        reset_chains=False, dtype=jnp.float64)
-    # NetKet counts samples across ALL chains, unlike the original code.
-    vs = nk.vqs.MCState(sampler, model,
-                       n_samples=n_chains*samples_per_chain,
-                       n_discard_per_chain=discard,
-                       seed=seed, sampler_seed=seed+1, chunk_size=chunk_size)
-    if a_init is not None:
-        a_init = jnp.asarray(a_init, dtype=jnp.float64)
-        if a_init.shape != (len(widths),):
-            raise ValueError("a_init must contain eight coefficients.")
-        vs.parameters = {"a": a_init}
+    # Variational ansatz
+    model = AGPJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail )
+
+    # Sampler
+    sampler = nk.sampler.MetropolisGaussian( hi, sigma=sigma, n_chains=n_chains, sweep_size=sweep_size, reset_chains=False, dtype=jnp.float64 )
+
+    # Variational state with default initialization
+    vs = nk.vqs.MCState( sampler, model, n_samples=n_chains * samples_per_chain, n_discard_per_chain=discard, seed=seed, sampler_seed=seed + 1, chunk_size=chunk_size )
+
+    # Override selected initial parameters
+    if params_init is not None:
+        params = dict(vs.parameters)
+        for name, value in params_init.items():
+            if name not in params:
+                raise ValueError(f"Unknown parameter: {name}")
+            value = jnp.asarray(
+                value, dtype=params[name].dtype
+            )
+            
+            if value.shape != params[name].shape:
+                raise ValueError(
+                    f"{name}: expected {params[name].shape}, "
+                    f"got {value.shape}"
+                )
+
+            params[name] = value
+
+        # Preserve the original PyTree structure
+        vs.parameters = type(vs.parameters)(params)
+
     return H, V, vs
 
 
