@@ -62,12 +62,6 @@ def opposite_spin_r2(r, n_up):
     return jnp.sum(d*d, axis=-1)
 
 
-PAIRED_DETS = (
-    (((0, 0), (1, 0)), ((0, 0), (1, 0))),
-    (((0, 0), (0, 1)), ((0, 0), (0, 1))),
-)
-
-
 class AGPJastrow(nn.Module):
     n_up: int
     n_down: int
@@ -106,18 +100,11 @@ class AGPJastrow(nn.Module):
 
         if self.n_up > self.n_down:
             unpaired = phi_up @ self.U
-
-            A = jnp.concatenate(
-                (A, unpaired), axis=-1
-            )
+            A = jnp.concatenate( (A, unpaired), axis=-1 )
 
         elif self.n_down > self.n_up:
             unpaired = phi_down @ self.U
-
-            A = jnp.concatenate(
-                (A, jnp.swapaxes(unpaired, -1, -2)),
-                axis=-2
-            )
+            A = jnp.concatenate( (A, jnp.swapaxes(unpaired, -1, -2)), axis=-2 )
 
         return A
 
@@ -134,9 +121,7 @@ class AGPJastrow(nn.Module):
         up = r[..., :self.n_up, :]
         down = r[..., self.n_up:, :]
 
-        sign, logdet = jnp.linalg.slogdet(
-            self.pairing_matrix(up, down)
-        )
+        sign, logdet = jnp.linalg.slogdet( self.pairing_matrix(up, down) )
 
         gaussian = -0.5 * jnp.sum(r**2, axis=(-2, -1))
 
@@ -144,55 +129,6 @@ class AGPJastrow(nn.Module):
         logpsi = logdet + gaussian + self.jastrow(r)
 
         return sign, logpsi
-
-    def __call__(self, x):
-        return self.signed_logpsi(x)[1]
-
-class SlaterJastrow(nn.Module):
-    """Only the Gaussian Jastrow coefficients a are trainable.
-
-    Accepts a single flattened configuration or arbitrary batch dimensions.
-    __call__ returns log|Psi|, as in the original energy calculation.
-    signed_logpsi returns (sign, log|Psi|) for off-diagonal observables.
-    """
-    n_up: int
-    n_down: int
-    widths: tuple
-    paired: bool = False
-
-    def setup(self):
-        if min(self.n_up, self.n_down) < 1:
-            raise ValueError("This model requires both spin populations > 0.")
-        if self.paired and (self.n_up, self.n_down) != (2, 2):
-            raise ValueError("The fixed paired ansatz is defined only for 2+2.")
-        self.a = self.param("a", nn.initializers.zeros_init(),
-                            (len(self.widths),), jnp.float64)
-
-    def signed_logpsi(self, x):
-        r = x.reshape(x.shape[:-1] + (self.n_up+self.n_down, 2))
-        up, down = r[..., :self.n_up, :], r[..., self.n_up:, :]
-        dets = PAIRED_DETS if self.paired else (
-            (occupied_orbitals(self.n_up), occupied_orbitals(self.n_down)),)
-        signs, logs = [], []
-        for lu, ld in dets:
-            su, au = jnp.linalg.slogdet(orbital_matrix(up, lu))
-            sd, ad = jnp.linalg.slogdet(orbital_matrix(down, ld))
-            signs.append(su*sd)
-            logs.append(au+ad)
-        if len(logs) == 1:
-            sign, logdet = signs[0], logs[0]
-        else:
-            logdet, sign = jax.nn.logsumexp(
-                jnp.stack(logs, axis=-1), axis=-1,
-                b=jnp.stack(signs, axis=-1), return_sign=True)
-
-        # Put back the oscillator Gaussian shared by all determinant terms.
-        gaussian = -0.5*jnp.sum(r*r, axis=(-2, -1))
-        r2 = opposite_spin_r2(r, self.n_up)
-        widths = jnp.asarray(self.widths)
-        O = jnp.sum(jnp.exp(-r2[..., None]/(2*widths**2)),
-                    axis=(-3, -2))
-        return sign, logdet + gaussian + O @ self.a
 
     def __call__(self, x):
         return self.signed_logpsi(x)[1]
@@ -206,9 +142,12 @@ def potential(x, *, n_up, n_down, V0, R0, L=1):
     # q = jnp.exp(-2*jnp.sqrt(opposite_spin_r2(r, n_up))/R0)
     # sec = V0*jnp.sum(4*q/(1+q)**2)
     # return trap - sec
-    V1 = V0* jnp.sum(jnp.exp(-opposite_spin_r2(r, n_up)/(2*R0**2)))
-    V2 = - V0* r * jnp.sum(jnp.exp(-opposite_spin_r2(r, n_down)/(8*R0**2)))/L
-    return trap + V1 +V2
+    r2 = opposite_spin_r2(r, n_up)
+    rij = jnp.sqrt(r2)
+    V1 = V0 * jnp.exp(-r2 / (2 * R0**2))
+    V2 = -V0 * (rij / L) * jnp.exp(-r2 / (8 * R0**2))
+
+    return trap + jnp.sum(V1 + V2)
 
 
 def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ):
