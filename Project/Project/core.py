@@ -198,13 +198,17 @@ class SlaterJastrow(nn.Module):
         return self.signed_logpsi(x)[1]
 
 
-def potential(x, *, n_up, n_down, V0, R0):
+def potential(x, *, n_up, n_down, V0, R0, L=1):
     """Local potential on ONE flattened configuration, for NetKet."""
     r = x.reshape(n_up+n_down, 2)
     trap = 0.5*jnp.sum(r*r)
-    # Stable sech²(r/R0) without overflow of cosh.
-    q = jnp.exp(-2*jnp.sqrt(opposite_spin_r2(r, n_up))/R0)
-    return trap - V0*jnp.sum(4*q/(1+q)**2)
+    # # Stable sech²(r/R0) without overflow of cosh.
+    # q = jnp.exp(-2*jnp.sqrt(opposite_spin_r2(r, n_up))/R0)
+    # sec = V0*jnp.sum(4*q/(1+q)**2)
+    # return trap - sec
+    V1 = V0* jnp.sum(jnp.exp(-opposite_spin_r2(r, n_up)/(2*R0**2)))
+    V2 = - V0* r * jnp.sum(jnp.exp(-opposite_spin_r2(r, n_down)/(8*R0**2)))/L
+    return trap + V1 +V2
 
 
 def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ):
