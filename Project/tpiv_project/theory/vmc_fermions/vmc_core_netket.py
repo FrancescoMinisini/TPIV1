@@ -76,6 +76,28 @@ def occupied_orbitals(n):
 def exact_energy(n_up, n_down):
     return sum(nx + ny + 1 for nx, ny in occupied_orbitals(n_up)) + sum(nx + ny + 1 for nx, ny in occupied_orbitals(n_down))
 
+# exact energy of one up-down pair in the trap at this V0: relative motion from two_body.py (same sech^2, same R0) plus
+# hbar omega for the centre of mass (mass 2, 2D)
+@lru_cache
+def two_body_energy(V0):
+    import two_body                     # the first import runs two_body's E_B table (and prints it)
+    assert two_body.R0 == R0, "two_body.py and vmc_core_netket.py use different R0"
+    E_rel, _ = two_body.lowest_state(V0, two_body.r, two_body.h, two_body.K, trapped=True)
+    return 1.0 + float(E_rel)
+
+
+def reference_energies(n_up, n_down, V0):
+    """Reference levels for the optimization plots, {label: energy} in hbar omega.
+    E_0       : non-interacting ground state (exact_energy), the V0 = 0 limit
+    (N/2) E_2 : N/2 independent dimers in the trap, E_2 = two_body_energy(V0); the strong-binding limit, exact for 1+1.
+                Only for n_up = n_down and V0 > 0. Neither level is a bound on the interacting ground state energy.
+    """
+    refs = {r"$E_0$ (no interaction)": float(exact_energy(n_up, n_down))}
+    if V0 > 0 and n_up == n_down:
+        label = r"$E_2$ (exact two-body)" if n_up == 1 else rf"${n_up}\,E_2$ ({n_up} free dimers)"
+        refs[label] = n_up * two_body_energy(V0)
+    return refs
+
 
 # Z: (..., n, D) positions of the n particles of one spin -> M_ij = phi_j(z_i), shape (..., n, n)
 def orbital_values(Z, labels):
@@ -355,7 +377,8 @@ def _log_derivatives(apply_fun, variables, x):
 
 
 def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, n_iter=30, lr=0.5, preconditioner=None, n_chains=1000,
-                     n_samples=50, n_discard=10, n_thermalise=200, sigma=0.3, seed=0, progress=True, plot=True, title=None):
+                     n_samples=50, n_discard=10, n_thermalise=200, sigma=0.3, seed=0, progress=True, plot=True, title=None,
+                     refs=None):
     """Optimize the a_k with NetKet's VMC driver: a <- a - lr P^-1 dE/da, one short sampling per iteration.
 
     preconditioner: None = KineticMetric() (Newton step, as vmc_core); any NetKet preconditioner works too, e.g.
@@ -367,7 +390,8 @@ def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, 
     Returns the final parameters {"a": a_k (, "c": c_s)}, to pass on as run_vmc(..., **params), and (energy, error) at
     every iteration, shape (n_iter, 2), to check convergence (error: error of the mean, NetKet logs it as "Sigma").
     plot=True shows that energy at every iteration (opt_plot.plot_optimization); title labels the plot (default: N, V0,
-    wavefunction).
+    wavefunction). refs: reference energies drawn in the plot, {label: energy}; None = reference_energies (E_0 and
+    (N/2) E_2), {} = none.
     """
     hi = make_hilbert(n_up, n_down)
     H = make_hamiltonian(hi, V0)
@@ -383,7 +407,8 @@ def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, 
     energies = onp.stack([onp.asarray(log["Energy"]["Mean"]).real, onp.asarray(log["Energy"]["Sigma"])], axis=-1)
     if plot:
         wf = "AGP" if agp else "paired" if paired else "Slater"
-        plot_optimization(energies, f"N={n_up}+{n_down}, V0={V0:.4g}, {wf}-Jastrow" if title is None else title)
+        plot_optimization(energies, f"N={n_up}+{n_down}, V0={V0:.4g}, {wf}-Jastrow" if title is None else title,
+                          refs=reference_energies(n_up, n_down, V0) if refs is None else refs)
     return {k: onp.asarray(v) for k, v in vs.parameters.items()}, energies
 
 
@@ -397,10 +422,12 @@ def optimize_jastrow(n_up, n_down, V0, a=None, c=None, paired=False, agp=False, 
 # R_ij' = R with i and j moved to two independent r', r'' ~ w. The integral over r' is done by Monte Carlo with weight w.
 # Cooper pairs show up as C(p, -p) > 0 around p_F: opposite-spin particles with opposite momenta.
 
-def offdiag_samples(vs, sigma_w=1.0, n_max=200_000, seed=0):
+def offdiag_samples(vs, sigma_w=1.0, n_max=200_000, seed=0, chunk_size=2**16):
     """Displacements d and weights Psi(R')/Psi(R)/w for every particle (one-body) and every up-down pair (two-body).
 
     n_max: use at most this many of vs.samples (the two-body arrays have n_up*n_down entries per sample).
+    chunk_size: Psi is evaluated on at most this many displaced configurations at once (S * n_up * n_down in total for
+                the two-body part: 1.8M for 3+3, ~4 GB unchunked); the result does not depend on it.
     Returns d1 (S, N, D), w1 (S, N), d2 (S, P, 2, D), w2 (S, P), with P = n_up*n_down pairs ordered (i up, j down).
     The samples are kept in chain order, so contiguous blocks of S are independent (used for the error bars).
     """
@@ -415,10 +442,14 @@ def offdiag_samples(vs, sigma_w=1.0, n_max=200_000, seed=0):
         return -jnp.sum(r**2, -1) / (2 * sigma_w**2) - jnp.log(2 * onp.pi * sigma_w**2)
 
     @jax.jit
-    def ratios(X, Xp, log_w_tot):                          # Psi(R')/Psi(R)/w for X (S, N, D), Xp (S, M, N, D)
-        l0, s0 = model.apply(vs.variables, X.reshape(S, N * D))
+    def _ratios(X, Xp, log_w_tot):                         # Psi(R')/Psi(R)/w for X (s, N, D), Xp (s, M, N, D)
+        l0, s0 = model.apply(vs.variables, X.reshape(len(X), N * D))
         l1, s1 = model.apply(vs.variables, Xp.reshape(*Xp.shape[:2], N * D))
         return s1 * s0[:, None] * jnp.exp(l1 - l0[:, None] - log_w_tot)
+
+    def ratios(X, Xp, log_w_tot):                          # the same, in chunks of samples
+        c = max(1, chunk_size // Xp.shape[1])
+        return jnp.concatenate([_ratios(X[i:i + c], Xp[i:i + c], log_w_tot[i:i + c]) for i in range(0, S, c)])
 
     # one-body: particle i -> r'
     rp = sigma_w * jax.random.normal(k1, (S, N, D))
@@ -438,12 +469,6 @@ def offdiag_samples(vs, sigma_w=1.0, n_max=200_000, seed=0):
     return d1, w1, d2, w2
 
 
-def _block_mean(f, n_blocks):
-    # f: (S, ...) per-sample estimates -> (n_blocks, ...) block means
-    S = (len(f) // n_blocks) * n_blocks
-    return f[:S].reshape(n_blocks, -1, *f.shape[1:]).mean(axis=1)
-
-
 def _mean_err(blocks):
     return blocks.mean(axis=0), blocks.std(axis=0, ddof=1) / onp.sqrt(len(blocks))
 
@@ -453,16 +478,22 @@ def pair_momentum_radial(off, n_up, p, n_blocks=50):
 
     For an isotropic state (closed shells) the angle average of n_up(p) n_down(-p) is n_up(p) n_down(p).
     Returns dict with "C", "G", "n_up", "n_down", each (mean, error) of shape (len(p),).
+    Computed one block of samples at a time: the per-sample arrays (S, n_up*n_down, len(p)) are ~1 GB for 3+3.
     """
     from scipy.special import j0
     d1, w1, d2, w2 = (onp.asarray(a) for a in off)
     p = onp.asarray(p)
-    one = j0(p * onp.linalg.norm(d1, axis=-1)[..., None]) * w1[..., None] / (2 * onp.pi)**2        # (S, N, len(p))
-    n_up_b = _block_mean(one[:, :n_up].sum(1), n_blocks)
-    n_dn_b = _block_mean(one[:, n_up:].sum(1), n_blocks)
-    # k1 = p, k2 = -p: cos(p.(d_i - d_j)) -> J0(|p| |d_i - d_j|)
-    rel = onp.linalg.norm(d2[:, :, 0] - d2[:, :, 1], axis=-1)
-    G_b = _block_mean((j0(p * rel[..., None]) * w2[..., None]).sum(1) / (2 * onp.pi)**4, n_blocks)
+    S_b = len(w1) // n_blocks                                                                      # samples per block
+    n_up_b, n_dn_b, G_b = [], [], []
+    for b in range(n_blocks):
+        s = slice(b * S_b, (b + 1) * S_b)
+        one = j0(p * onp.linalg.norm(d1[s], axis=-1)[..., None]) * w1[s, :, None] / (2 * onp.pi)**2   # (S_b, N, len(p))
+        n_up_b.append(one[:, :n_up].sum(1).mean(0))
+        n_dn_b.append(one[:, n_up:].sum(1).mean(0))
+        # k1 = p, k2 = -p: cos(p.(d_i - d_j)) -> J0(|p| |d_i - d_j|)
+        rel = onp.linalg.norm(d2[s, :, 0] - d2[s, :, 1], axis=-1)
+        G_b.append((j0(p * rel[..., None]) * w2[s, :, None]).sum(1).mean(0) / (2 * onp.pi)**4)
+    n_up_b, n_dn_b, G_b = onp.array(n_up_b), onp.array(n_dn_b), onp.array(G_b)
     return dict(C=_mean_err(G_b - n_up_b * n_dn_b), G=_mean_err(G_b), n_up=_mean_err(n_up_b), n_down=_mean_err(n_dn_b))
 
 
