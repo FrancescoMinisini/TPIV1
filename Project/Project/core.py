@@ -19,6 +19,7 @@ import numpy as np
 from flax import linen as nn
 import netket as nk
 import optax
+import math
 
 
 def occupied_orbitals(n):
@@ -70,18 +71,17 @@ PAIRED_DETS = (
 class AGPJastrow(nn.Module):
     n_up: int
     n_down: int
-    n_shells: int
-    jastrow_sum_cutoff: int
+    extra_shells: int = 1
+    jastrow_sum_cutoff: int = 8
 
     def setup(self):
-        if K < self.n_pairs:
-            raise ValueError("Insufficient number of orbitals")
-        
-        # Generalizing to the Nup != Ndown case
-        self.n_pairs = min(self.n_up, self.n_down)
-        self.n_unpaired = abs(self.n_up - self.n_down)
 
-        K = self.n_shells * (self.n_shells + 1) // 2
+        min_shells = math.ceil((math.sqrt(1 + 8 * max(self.n_up, self.n_down)) - 1) / 2)
+
+        n_shells = min_shells + self.extra_shells
+
+        K = n_shells * (n_shells + 1) // 2
+
         self.labels = occupied_orbitals(K)
         
         self.G = self.param("G", lambda key: jnp.eye(K, dtype=jnp.float64))
@@ -205,7 +205,7 @@ def potential(x, *, n_up, n_down, V0, R0):
 
 
 def build_system(
-    n_up=2, n_down=6, V0=0.0, R0=0.1, paired=False,
+    n_up=2, n_down=2, V0=0.0, R0=0.1, paired=False,
     n_chains=100, samples_per_chain=50, sigma=0.3,
     sweep_size=10, discard=200, seed=1, a_init=None, chunk_size=None,
 ):
@@ -214,7 +214,6 @@ def build_system(
         raise ValueError("Require R0 > 0 and V0 >= 0.")
     if min(n_up, n_down) < 1:
         raise ValueError("Require n_up > 0 and n_down > 0.")
-    widths = tuple(np.geomspace(R0/2, 2.5, 8))
     # New NetKet continuum API; old releases used nk.hilbert.Particle.
     if hasattr(nk.experimental, "geometry") and hasattr(nk.experimental.hilbert, "Particle"):
         geometry = nk.experimental.geometry.FreeSpace(d=2)
@@ -228,7 +227,7 @@ def build_system(
         hi, partial(potential, n_up=n_up, n_down=n_down, V0=V0, R0=R0))
     H = nk.operator.KineticEnergy(hi, mass=1.0) + V
 
-    model = SlaterJastrow(n_up, n_down, widths, paired)
+    model = AGPJastrow(n_up, n_down, n_shells=)
     sampler = nk.sampler.MetropolisGaussian(
         hi, sigma=sigma, n_chains=n_chains, sweep_size=sweep_size,
         reset_chains=False, dtype=jnp.float64)
