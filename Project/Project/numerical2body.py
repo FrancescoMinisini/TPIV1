@@ -10,104 +10,77 @@ from scipy.special import j0, j1, y0, y1
 from functools import lru_cache
 
 
-
-R0 = 0.1
-L = 1.0
-
-def V_int(r, V0):
-    V1 = V0 * np.exp(-r**2 / (2 * R0**2))
-    V2 = -V0 * (r / L) * np.exp(-r**2 / (8 * R0**2))
-
-    return V1 + V2
+def V_int(r, D, R0):
+    return D * (
+        -np.exp(-r**2 / (2 * R0**2))
+        + r * np.exp(-r**2 / (8 * R0**2))
+    )
 
 
-# h = 0.001: R0 = 0.1 needs a fine grid, with h = 0.01 the V0 found for a given E_B is ~0.1% too small,
-# which shifts the continuum (VMC) energies by up to 1e-2 at E_B = 2.5
-def build_kinetic(r_max=12.0, h=0.001):
-    n = int(round(r_max / h))
+def build_kinetic(R0, points_per_R0=100, r_max=12.0):
+
+    # Resolve the interaction potential with a fixed
+    # number of grid points per potential width.
+    n = int(np.ceil(r_max * points_per_R0 / R0))
     h = r_max / n
+
+    # Midpoint radial grid
     r = (np.arange(n) + 0.5) * h
 
-    # Second derivative matrix
-    main = -2 * np.ones(n)
-    main[0] = -1    # f'(0) = 0
-    main[-1] = -3   # f(r_max) = 0
+    # Main diagonal of the symmetric kinetic operator
+    main = np.full(n, 2.0 / h**2)
 
-    D2 = diags(
-        [np.ones(n-1), main, np.ones(n-1)],
-        [-1, 0, 1],     
-        format="csr"
-    ) / h**2
+    # Dirichlet boundary condition at r_max
+    main[-1] = 3.0 / h**2 + 1.0 / (2 * r[-1] * h)
 
-    # First derivative matrix
-    main = np.zeros(n)
-    main[0] = -0.5
-    main[-1] = -0.5
+    # Off-diagonal of the transformed kinetic operator
+    off = -(r[:-1] + h / 2) / (
+        h**2 * np.sqrt(r[:-1] * r[1:])
+    )
 
-    D1 = diags(
-        [-0.5*np.ones(n-1), main, 0.5*np.ones(n-1)],
-        [-1, 0, 1],
-        format="csr"
-    ) / h
+    return r, h, main, off
 
 
-# I am not sure about this
-    # Radial kinetic operator
-    K = -D2 - diags(1/r) @ D1
-    # This is not symmetric under ordinary matrix transposition and we need it to be symmetric to use the eigsh eigensolver, we could do with another solver but this is stable and perfect, the eigval and vec are unchanged
-    
-    
-    # Symmetrize using g(r) = sqrt(r) f(r) 
-    S = diags(np.sqrt(r))
-    S_inv = diags(1 / np.sqrt(r))
+def lowest_state(D, R0, grid, trapped=True):
 
-    K = (S @ K @ S_inv).tocsr()
+    r, h, main, off = grid
 
-    return r, h, K
-
-
-def lowest_state(V0, r, h, K, trapped=False):
-
-    V = V_int(r, V0)
+    V = V_int(r, D, R0)
 
     if trapped:
         V = V + r**2 / 4
 
-    # Hamiltonian = kinetic + potential
-    H = K + diags(V)
+    # Diagonalize the symmetric tridiagonal Hamiltonian
+    E, g = eigh_tridiagonal(
+        main + V,
+        off,
+        select="i",
+        select_range=(0, 0)
+    )
 
-    # Lowest eigenvalue and eigenvector: H is symmetric tridiagonal, so this is exact and fast (eigsh is very slow on a fine grid)
-    E, g = eigh_tridiagonal(H.diagonal(), H.diagonal(1), select="i", select_range=(0, 0))
-
-    # Recover physical radial wavefunction
-    #by recovering first eigenvector
+    # Recover the physical radial wavefunction
     f = g[:, 0] / np.sqrt(r)
 
-    # Normalize in 2D
-    f /= np.sqrt(2*np.pi*h*np.sum(r*f**2))
+    # Normalize using the 2D measure
+    f /= np.sqrt(2 * np.pi * h * np.sum(r * f**2))
 
     if f[0] < 0:
         f = -f
 
-    return E[0], f
+    return float(E[0]), f
 
-def find_V0(EB):
-    def residual(V0):
-        E, _ = lowest_state(V0, r, h, K)
-        return E + EB
-
-    # Define F(V0) = E_min(V0) + EB, where E_min(V0) is the lowest eigenvalue of the free-space Hamiltonian. Since the binding energy is EB = -E_min(V0), we find the value of V0 for which F(V0) = 0 using root finding.
-    return brentq(residual, 20, 120)
 
 def find_depth(EB, R0, points_per_R0=100):
-    """For fixed R0 solve E_rel(trapped) = 1 - EB on the first branch."""
+
     if EB <= 0 or R0 <= 0:
         raise ValueError("Require EB > 0 and R0 > 0.")
-    grid = build_kinetic(R0, points_per_R0=points_per_R0)
+
+    grid = build_kinetic(R0,points_per_R0=points_per_R0 )
+
     def residual(D):
-        return lowest_state(D, R0, grid) - 1 + EB
-    # At zero interaction the exact residual is EB; correct only if the
-    # discretization error were to exceed a very small requested EB.
+        Erel, _ = lowest_state( D, R0, grid, trapped=True)
+        return Erel - 1 + EB
+
     if residual(0) <= 0:
         raise ValueError("EB too small for this radial grid. Refine it.")
     hi = 1 / R0**2
@@ -115,7 +88,8 @@ def find_depth(EB, R0, points_per_R0=100):
         if residual(hi) < 0:
             return brentq(residual, 0, hi, xtol=1e-7)
         hi *= 2
-    raise RuntimeError("Could not bracket the two-body energy root.")
+
+    raise RuntimeError("Could not bracket energy root.")
 
 
 def cot_delta(k, D, R0):
@@ -147,18 +121,15 @@ def scattering_parameters(D, R0, kmax=0.4):
     return float(log_a2D), float(r2D)
 
 
-def calibrate_potential(EB, target_r2D=-0.001, points_per_R0=100,
-                        r0_bounds=(0.00625, 0.1)):
-    """Return a dict of D (= -V0 in paper), R0, EB, r2D, log_a2D.
-    EB=0 means noninteracting; scattering parameters are then undefined.
-    A negative target r2D is assumed. The default width bracket is tested
-    for EB in [0.1, 2]. For other EB, inspect/adjust r0_bounds.
-    """
+def calibrate_potential( EB, target_r2D=-0.001, points_per_R0=100, r0_bounds=(0.00625, 0.1)
+):
+
     if EB < 0 or target_r2D >= 0:
-        raise ValueError("Require EB >= 0 and target_r2D < 0.")
+        raise ValueError("Require EB >= 0 and target_r2D < 0." )
+
     if EB == 0:
-        return dict(EB=0., D=0., R0=0.1, r2D=np.nan, log_a2D=np.nan,
-                    Erel=1.)
+        return dict( EB=0., D=0., V0=0., R0=0.1, r2D=np.nan, log_a2D=np.nan, Erel=1., Etotal=2.)
+
     @lru_cache(maxsize=None)
     def evaluate(R0):
         D = find_depth(EB, R0, points_per_R0)
@@ -168,10 +139,14 @@ def calibrate_potential(EB, target_r2D=-0.001, points_per_R0=100,
         return evaluate(R0)[2] - target_r2D
     lo, hi = r0_bounds
     if residual(lo) * residual(hi) > 0:
-        raise ValueError("Width bracket does not straddle target r2D; adjust r0_bounds.")
-    R0 = brentq(residual, lo, hi, xtol=1e-9)
-    D, loga, r2D = evaluate(R0)
-    return dict(EB=float(EB), D=D, R0=R0, r2D=r2D, log_a2D=loga,
-                Erel=lowest_state(D, R0,
-                    build_kinetic(R0, points_per_R0=points_per_R0)))
+        raise ValueError( "Width bracket does not straddle target r2D.")
 
+    R0 = brentq( residual, lo, hi, xtol=1e-9 )
+
+    D, loga, r2D = evaluate(R0)
+
+    grid = build_kinetic( R0, points_per_R0=points_per_R0 )
+
+    Erel, _ = lowest_state( D, R0, grid, trapped=True )
+
+    return dict( EB=float(EB), D=D, V0=-D, R0=R0, r2D=r2D, log_a2D=loga, Erel=Erel, Etotal=1 + Erel )
