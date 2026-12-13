@@ -4,6 +4,12 @@ from scipy.sparse import diags
 from scipy.linalg import eigh_tridiagonal
 from scipy.optimize import brentq
 import matplotlib.pyplot as plt
+import numpy as np
+from scipy.integrate import solve_ivp
+from scipy.special import j0, j1, y0, y1
+from functools import lru_cache
+
+
 
 R0 = 0.1
 L = 1.0
@@ -90,8 +96,82 @@ def find_V0(EB):
         E, _ = lowest_state(V0, r, h, K)
         return E + EB
 
-# Define F(V0) = E_min(V0) + EB, where E_min(V0) is the lowest eigenvalue of the free-space Hamiltonian. Since the binding energy is EB = -E_min(V0), we find the value of V0 for which F(V0) = 0 using root finding.
+    # Define F(V0) = E_min(V0) + EB, where E_min(V0) is the lowest eigenvalue of the free-space Hamiltonian. Since the binding energy is EB = -E_min(V0), we find the value of V0 for which F(V0) = 0 using root finding.
     return brentq(residual, 20, 120)
 
-# Build matrices once
-r, h, K = build_kinetic()
+def find_depth(EB, R0, points_per_R0=100):
+    """For fixed R0 solve E_rel(trapped) = 1 - EB on the first branch."""
+    if EB <= 0 or R0 <= 0:
+        raise ValueError("Require EB > 0 and R0 > 0.")
+    grid = build_kinetic(R0, points_per_R0=points_per_R0)
+    def residual(D):
+        return lowest_state(D, R0, grid) - 1 + EB
+    # At zero interaction the exact residual is EB; correct only if the
+    # discretization error were to exceed a very small requested EB.
+    if residual(0) <= 0:
+        raise ValueError("EB too small for this radial grid. Refine it.")
+    hi = 1 / R0**2
+    for _ in range(10):
+        if residual(hi) < 0:
+            return brentq(residual, 0, hi, xtol=1e-7)
+        hi *= 2
+    raise RuntimeError("Could not bracket the two-body energy root.")
+
+
+def cot_delta(k, D, R0):
+    """Free-space s-wave scattering; solve in x=r/R0 and match Bessels."""
+    q = k * R0
+    x0, xm = 1e-6, 20.
+    def rhs(x, z):
+        f, fp = z
+        v = D * R0**2 * (-np.exp(-x*x/2) + R0*x*np.exp(-x*x/8))
+        return fp, (v-q*q)*f-fp/x
+    c = (-D*R0**2-q*q)/4
+    sol = solve_ivp(rhs, (x0, xm), (1+c*x0*x0, 2*c*x0),
+                    method="DOP853", rtol=2e-11, atol=2e-13)
+    if not sol.success:
+        raise RuntimeError(sol.message)
+    f, fp = sol.y[:, -1]
+    z = q*xm
+    # f proportional to J0(kr) cos(delta) - Y0(kr) sin(delta).
+    return (-q*y1(z)*f-y0(z)*fp)/(-q*j1(z)*f-j0(z)*fp)
+
+
+def scattering_parameters(D, R0, kmax=0.4):
+    """Fit Eq. (4), including k^4 as a nuisance term for extrapolation."""
+    k = np.linspace(kmax/5, kmax, 5)
+    y = np.pi*np.array([cot_delta(ki, D, R0) for ki in k])-2*np.log(k)
+    c0, r2D, c4 = np.polynomial.polynomial.polyfit(k**2, y, 2)
+    # Work in log(a2D) to avoid overflow close to the noninteracting limit.
+    log_a2D = np.log(2) + c0/2 - np.euler_gamma
+    return float(log_a2D), float(r2D)
+
+
+def calibrate_potential(EB, target_r2D=-0.001, points_per_R0=100,
+                        r0_bounds=(0.00625, 0.1)):
+    """Return a dict of D (= -V0 in paper), R0, EB, r2D, log_a2D.
+    EB=0 means noninteracting; scattering parameters are then undefined.
+    A negative target r2D is assumed. The default width bracket is tested
+    for EB in [0.1, 2]. For other EB, inspect/adjust r0_bounds.
+    """
+    if EB < 0 or target_r2D >= 0:
+        raise ValueError("Require EB >= 0 and target_r2D < 0.")
+    if EB == 0:
+        return dict(EB=0., D=0., R0=0.1, r2D=np.nan, log_a2D=np.nan,
+                    Erel=1.)
+    @lru_cache(maxsize=None)
+    def evaluate(R0):
+        D = find_depth(EB, R0, points_per_R0)
+        loga, r2D = scattering_parameters(D, R0)
+        return D, loga, r2D
+    def residual(R0):
+        return evaluate(R0)[2] - target_r2D
+    lo, hi = r0_bounds
+    if residual(lo) * residual(hi) > 0:
+        raise ValueError("Width bracket does not straddle target r2D; adjust r0_bounds.")
+    R0 = brentq(residual, lo, hi, xtol=1e-9)
+    D, loga, r2D = evaluate(R0)
+    return dict(EB=float(EB), D=D, R0=R0, r2D=r2D, log_a2D=loga,
+                Erel=lowest_state(D, R0,
+                    build_kinetic(R0, points_per_R0=points_per_R0)))
+
