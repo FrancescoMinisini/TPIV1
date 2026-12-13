@@ -1,5 +1,69 @@
 from core import *
 from numerical2body import *
+import csv
+import matplotlib.pyplot as plt
+
+C_VMC, C_REF = "royalblue", "0.35"   # VMC data / exact or reference curves
+
+
+def optimization_history(log):
+    """Per-iteration diagnostics NetKet logs by itself during optimize().
+
+    NetKet's TauCorr is not kept: with ~10 samples per chain it cannot be
+    estimated (it reports 0). The production run measures tau instead.
+    """
+    E = log.data["Energy"]
+    return dict(energy=np.real(E["Mean"]), error=np.real(E["Sigma"]),
+                variance=np.real(E["Variance"]), R_hat=np.asarray(E["R_hat"]),
+                acceptance=np.asarray(log.data["acceptance"]))
+
+
+def production(vs, H, n, per_chain, discard=500):
+    """Fresh sample with fixed parameters. E_L is evaluated once and reused."""
+    n_chains = vs.sampler.n_chains
+    vs.n_samples = n_chains*per_chain
+    vs.n_discard_per_chain = discard
+    # E_L of >~100k samples at once does not fit in 4 GB: evaluate in chunks
+    # (gcd: a divisor of n_samples, at most 10k).
+    vs.chunk_size = math.gcd(vs.n_samples, 10000)
+    vs.sample()
+    eloc = local_values(vs, H).reshape(n_chains, -1)          # (chains, samples)
+    stats = nk.stats.statistics(eloc)
+    acf = autocorrelation(eloc, max_lag=50)
+    r = np.asarray(vs.samples).reshape(n_chains, -1, 2*n, 2)   # (chains, samples, particles, xy)
+    return dict(energy=float(stats.mean), error=float(stats.error_of_mean),
+                variance=float(stats.variance), R_hat=float(stats.R_hat),
+                acceptance=float(vs.sampler_state.acceptance),
+                eloc=eloc, acf=acf, tau=autocorrelation_time(acf),
+                running=running_energy(eloc),
+                density=density_from_samples(r, np.linspace(0, 4, 81)),
+                pair=pair_from_samples(r, n, np.linspace(0, 3, 61)))
+
+
+def plot_optimization(h, path, title, E_final=None, E_exact=None):
+    """Stacked panels on one iteration axis, so a spike can be traced across metrics."""
+    it = np.arange(len(h["energy"]))
+    fig, ax = plt.subplots(4, 1, figsize=(6, 8), sharex=True)
+    ax[0].plot(it, h["energy"], color=C_VMC, lw=1, label="VMC")
+    ax[0].fill_between(it, h["energy"]-h["error"], h["energy"]+h["error"], color=C_VMC, alpha=.3, lw=0)
+    if E_final is not None:
+        ax[0].axhline(E_final, color=C_VMC, ls=":", lw=1, label=f"production {E_final:.3f}")
+    if E_exact is not None:
+        ax[0].axhline(E_exact, color=C_REF, ls="--", lw=1, label=r"exact $2-\epsilon_b$")
+    ax[0].set(ylabel=r"$E/(\hbar\omega_r)$", title=title)
+    ax[0].legend(frameon=False)
+    ax[1].semilogy(it, h["variance"], color=C_VMC, lw=1)
+    ax[1].set(ylabel=r"Var $E_L$")             # 0 for an exact eigenstate
+    ax[2].plot(it, h["acceptance"], color=C_VMC, lw=1)
+    ax[2].set(ylabel="acceptance")
+    ax[3].plot(it, h["R_hat"], color=C_VMC, lw=1)
+    ax[3].axhline(1, color=C_REF, ls="--", lw=1)   # 1 = chains agree
+    ax[3].set(ylabel=r"$\hat R$", xlabel="iteration")
+    for a in ax:
+        a.grid(alpha=.3, lw=.5)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
 
 def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, output="fig2b_vmc.csv", plot=False):
     """Run one independent ground-state optimization per (N_up, EB).
@@ -9,11 +73,11 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
     """
-    import csv
-    import matplotlib.pyplot as plt
     EB_values = sorted(set(float(x) for x in EB_values))
+    base = output.rsplit(".", 1)[0]
     rows = []
-    fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance", "source")
+    fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
+              "acceptance", "tau", "R_hat", "source")
     with open(output, "w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
@@ -23,42 +87,36 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
             for n in populations:
                 if EB == 0:
                     E, err, variance = exact_energy(n, n), 0., 0.
+                    acc = tau = rhat = float("nan")
                     source = "noninteracting_exact"
                 else:
                     H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=8, discard=200, seed=seed+100*i+n)
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
-                    # Fresh production sample, no parameter updates.
-                    vs.n_samples = n_chains * production_per_chain
-                    vs.n_discard_per_chain = 500
-                    vs.sample()
-                    stats = vs.expect(H)
-                    E = float(np.real(stats.mean))
-                    err = float(stats.error_of_mean)
-                    variance = float(stats.variance)
+                    h = optimization_history(log)
+                    pr = production(vs, H, n, production_per_chain)   # fresh sample, no parameter updates
+                    E, err, variance = pr["energy"], pr["error"], pr["variance"]
+                    acc, tau, rhat = pr["acceptance"], pr["tau"], pr["R_hat"]
                     source = "VMC"
-                    if plot:  # learning curve, saved as <output>_curve_<n>+<n>_EB<EB>.png
-                        it = np.arange(n_iter)
-                        Ei = np.real(log.data["Energy"]["Mean"])
-                        dEi = np.real(log.data["Energy"]["Sigma"])
-                        fig_c, ax_c = plt.subplots(figsize=(6, 4))
-                        ax_c.plot(it, Ei, color="royalblue", lw=1, label="VMC")
-                        ax_c.fill_between(it, Ei-dEi, Ei+dEi, color="royalblue", alpha=.3)
-                        ax_c.axhline(E, color="royalblue", ls=":", label=f"final {E:.3f} ± {err:.3f}")
-                        if n == 1:  # only exact value the paper gives: E_1+1 = 2 - eps_b
-                            ax_c.axhline(2-EB, color="k", ls="--", label=r"exact $2-\epsilon_b$")
-                        ax_c.set(xlabel="iteration", ylabel=r"$E/(\hbar\omega_r)$",
-                                 title=rf"{n}+{n}, $\epsilon_b$={EB:g}")
-                        ax_c.legend()
-                        fig_c.tight_layout()
-                        fig_c.savefig(f"{output.rsplit('.', 1)[0]}_curve_{n}+{n}_EB{EB:g}.png", dpi=150)
-                        plt.close(fig_c)
+                    # Raw data, one file each per (n, EB): <output>_opt_<tag>.csv and <output>_prod_<tag>.npz
+                    tag = f"{n}+{n}_EB{EB:g}"
+                    np.savetxt(f"{base}_opt_{tag}.csv",
+                               np.column_stack([np.arange(len(h["energy"])), *h.values()]),
+                               delimiter=",", header="iteration,"+",".join(h), comments="")
+                    np.savez(f"{base}_prod_{tag}.npz", eloc=pr["eloc"], acf=pr["acf"],
+                             density_r=pr["density"][0], density=pr["density"][1],
+                             density_err=pr["density"][2], pair_r=pr["pair"][0], pair=pr["pair"][1])
+                    if plot:
+                        title = rf"{n}+{n}, $\epsilon_b$={EB:g}"
+                        plot_optimization(h, f"{base}_opt_{tag}.png", title, E_final=E,
+                                          E_exact=2-EB if n == 1 else None)  # the paper's only exact value: E_1+1 = 2 - eps_b
                 row = dict(n_up=n, n_down=n, EB=EB, D=p["D"], R0=p["R0"],
                            r2D=p["r2D"], energy=E, error=err, variance=variance,
-                           source=source)
+                           acceptance=acc, tau=tau, R_hat=rhat, source=source)
                 rows.append(row)
                 writer.writerow(row)
                 file.flush()
-                print(f"{n}+{n}: E={E:.6f} +/- {err:.6f}", flush=True)
+                print(f"{n}+{n}: E={E:.6f} +/- {err:.6f}  acceptance={acc:.2f}  "
+                      f"tau={tau:.1f}  R_hat={rhat:.3f}", flush=True)
     fig, ax = plt.subplots(figsize=(6, 4))
     x = np.linspace(0, max(EB_values), 200)
     ax.plot(x, 2-x, ":", color="0.35", label="1+1 exact benchmark")
@@ -71,7 +129,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
            ylabel=r"$E_{GS}/(\hbar\omega_r)$")
     ax.legend()
     fig.tight_layout()
-    fig.savefig(output.rsplit(".", 1)[0]+".png", dpi=180)
+    fig.savefig(base+".png", dpi=180)
     return rows
 
 eb = [1]
@@ -85,7 +143,7 @@ samples_per_chain = 10
 production_per_chain = 100
 seed = 123
 output = "out/fig2b_vmc.csv"
-plot = True   # save a learning-curve plot for every (n, EB) optimization
+plot = True   # save optimization + production diagnostic plots for every (n, EB)
 
 sweep(eb, n, n_iter=iters, lr=lr,
       extra_shells=extra_shells, n_chains=chains,
