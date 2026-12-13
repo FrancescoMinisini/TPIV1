@@ -28,7 +28,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01,
                     source = "noninteracting_exact"
                 else:
                     H, V, vs = build_system(
-                        n_up=n, n_down=n, V0=p["D"], R0=p["R0"],
+                        n_up=n, n_down=n, V0=p["V0"], R0=p["R0"],
                         extra_shells=extra_shells, jastrow_sum_cutoff=12,
                         pair_tail=0.001, n_chains=n_chains,
                         samples_per_chain=samples_per_chain,

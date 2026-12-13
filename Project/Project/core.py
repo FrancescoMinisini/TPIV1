@@ -80,7 +80,7 @@ class AGPJastrow(nn.Module):
         self.labels = occupied_orbitals(K)
         
         self.n_pairs = min(self.n_up, self.n_down)
-        self.un_pairs = min(self.n_up, self.n_down)
+        self.n_unpaired = abs(self.n_up - self.n_down)
         self.G = self.param("G",lambda key: jnp.diag( jnp.where( jnp.arange(K) < self.n_pairs, 1.0, self.pair_tail )))
         self.a = self.param("A", lambda key: jnp.zeros((self.jastrow_sum_cutoff,), dtype= jnp.float64))
         if self.n_unpaired > 0:
@@ -152,17 +152,16 @@ def potential(x, *, n_up, n_down, V0, R0, L=1):
 
 def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ):
     """Create the continuum Hilbert space, H, V, and MC variational state."""
-    if R0 <= 0 or V0 < 0:
-        raise ValueError("Require R0 > 0 and V0 >= 0.")
+    if R0 <= 0 or V0 > 0:
+        raise ValueError("Require R0 > 0 and V0 <= 0 (attractive, as in the paper).")
     if min(n_up, n_down) < 1:
         raise ValueError("Require n_up > 0 and n_down > 0.")
     if extra_shells < 0:
         raise ValueError("extra_shells must be nonnegative.")
 
     # Hilbert space
-    geometry = nk.experimental.geometry.FreeSpace(d=2)
 
-    hi = nk.experimental.hilbert.Particle( N=(n_up, n_down), geometry=geometry )
+    hi = nk.hilbert.Particle(N=(n_up, n_down), D=2)
 
     # Hamiltonian
     V = nk.operator.PotentialEnergy( hi, partial( potential, n_up=n_up, n_down=n_down, V0=V0, R0=R0 ))
