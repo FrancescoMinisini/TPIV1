@@ -1,4 +1,1 @@
 n_up,n_down,EB,D,R0,r2D,energy,error,variance,source
-1,1,0.0,0.0,0.1,nan,2,0.0,0.0,noninteracting_exact
-2,2,0.0,0.0,0.1,nan,6,0.0,0.0,noninteracting_exact
-3,3,0.0,0.0,0.1,nan,10,0.0,0.0,noninteracting_exact
