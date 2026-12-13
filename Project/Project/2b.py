@@ -132,9 +132,9 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
     fig.savefig(base+".png", dpi=180)
     return rows
 
-eb = [1]
-# eb = [0, .1, .3, .5, 1, 1.5, 2]
-n = [3]
+# eb = [1]
+eb = [0, .1, .3, .5, 1, 1.5, 2]
+n = [1, 2, 3]
 iters = 300
 lr = .005
 extra_shells = 2
