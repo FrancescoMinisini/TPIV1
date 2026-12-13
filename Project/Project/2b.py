@@ -25,7 +25,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
                     E, err, variance = exact_energy(n, n), 0., 0.
                     source = "noninteracting_exact"
                 else:
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.12, sweep_size=20, discard=200, seed=seed+100*i+n)
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=8, discard=200, seed=seed+100*i+n)
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-2)
                     # Fresh production sample, no parameter updates.
                     vs.n_samples = n_chains * production_per_chain
@@ -78,10 +78,10 @@ eb = [1]
 # eb = [0, .1, .3, .5, 1, 1.5, 2]
 n = [3]
 iters = 300
-lr = .01
+lr = .005
 extra_shells = 2
-chains = 100
-samples_per_chain = 100
+chains = 1000
+samples_per_chain = 10
 production_per_chain = 1000
 seed = 123
 output = "out/fig2b_vmc.csv"
