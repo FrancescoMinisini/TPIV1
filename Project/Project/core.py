@@ -200,15 +200,20 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
     return H, V, vs
 
 
-def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=1e-3,
+def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
              discard_per_iteration=10):
     """NetKet VMC using stochastic reconfiguration (natural gradient)."""
     # Warm up once with the initial discard configured in build_system.
     vs.sample()
     vs.n_discard_per_chain = discard_per_iteration
+    # Molto piu conveniente risolvere the n_params x n_params linear system with a direct solver, instead of using the iterative conjugate gradient. The latter is more memory efficient, but slower and less stable for small systems.
+    # Risulta essere per ora molto piu veloce
     driver = nk.driver.VMC(
         H, optax.sgd(lr), variational_state=vs,
-        preconditioner=nk.optimizer.SR(diag_shift=diag_shift))
+        # preconditioner=nk.optimizer.SR(diag_shift=diag_shift))
+        preconditioner=nk.optimizer.SR(solver=nk.optimizer.solver.cholesky,
+                                       diag_shift=diag_shift))
+
     log = nk.logging.RuntimeLog()
     driver.run(n_iter=n_iter, out=log)
     return log

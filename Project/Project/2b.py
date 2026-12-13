@@ -26,7 +26,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
                     source = "noninteracting_exact"
                 else:
                     H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=8, discard=200, seed=seed+100*i+n)
-                    log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-2)
+                    log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
                     # Fresh production sample, no parameter updates.
                     vs.n_samples = n_chains * production_per_chain
                     vs.n_discard_per_chain = 500
@@ -82,7 +82,7 @@ lr = .005
 extra_shells = 2
 chains = 1000
 samples_per_chain = 10
-production_per_chain = 1000
+production_per_chain = 100
 seed = 123
 output = "out/fig2b_vmc.csv"
 plot = True   # save a learning-curve plot for every (n, EB) optimization
