@@ -270,6 +270,15 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
     return H, V, vs
 
 
+def chunk_for(n_samples, max_chunk):
+    """Largest divisor of n_samples up to max_chunk (NetKet needs chunk_size | n_samples).
+
+    E_L needs the full (2N x 2N) Hessian of log psi per sample: with 10+10 and
+    30k samples at once that is >3 GB; 2000 at a time peaks at ~0.75 GB.
+    """
+    return max(d for d in range(1, min(n_samples, max_chunk)+1) if n_samples % d == 0)
+
+
 def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
              discard_per_iteration=10):
     """NetKet VMC using stochastic reconfiguration (natural gradient)."""

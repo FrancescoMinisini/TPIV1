@@ -20,14 +20,13 @@ def optimization_history(log):
                 acceptance=np.asarray(log.data["acceptance"]))
 
 
-def production(vs, H, n, per_chain, discard=500):
+def production(vs, H, n, per_chain, discard=500, max_chunk=2000):
     """Fresh sample with fixed parameters. E_L is evaluated once and reused."""
     n_chains = vs.sampler.n_chains
+    vs.chunk_size = None    # the optimization chunk need not divide the new n_samples
     vs.n_samples = n_chains*per_chain
     vs.n_discard_per_chain = discard
-    # E_L of >~100k samples at once does not fit in 4 GB: evaluate in chunks
-    # (gcd: a divisor of n_samples, at most 10k).
-    vs.chunk_size = math.gcd(vs.n_samples, 10000)
+    vs.chunk_size = chunk_for(vs.n_samples, max_chunk)   # E_L in chunks: see chunk_for
     vs.sample()
     eloc = local_values(vs, H).reshape(n_chains, -1)          # (chains, samples)
     stats = nk.stats.statistics(eloc)
@@ -99,7 +98,7 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000):
     """Run one independent ground-state optimization per (N_up, EB).
 
     Energies at EB=0 are exact noninteracting references, not MC results.
@@ -107,12 +106,6 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
 
-    Every file goes into the new folder out/<run_name> (see runs.new_run), and the
-    optimized parameters of each (n, EB) are kept there as
-    fig2b_vmc_params_<tag>.npz. With warmstart (an earlier run: a
-    folder name in out/, or a path) each (n, EB) starts from that run's
-    parameters instead of the default initialization; a point that run did
-    not optimize starts cold. The ansatz and its sizes (extra_shells) must match.
     """
     EB_values = sorted(set(float(x) for x in EB_values))
     if warmstart is not None:
@@ -126,7 +119,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        populations=list(populations), n_iter=n_iter, lr=lr,
                        extra_shells=extra_shells, n_chains=n_chains,
                        samples_per_chain=samples_per_chain,
-                       production_per_chain=production_per_chain, seed=seed), f, indent=2)
+                       production_per_chain=production_per_chain, seed=seed,
+                       max_chunk=max_chunk), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
@@ -153,11 +147,11 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                             init = warmstart.name
                         else:
                             print(f"{n}+{n}: {warmstart.name} has no {ckpt.name}, cold start", flush=True)
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params)
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk))
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
                     np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
                     h = optimization_history(log)
-                    pr = production(vs, H, n, production_per_chain)   # fresh sample, no parameter updates
+                    pr = production(vs, H, n, production_per_chain, max_chunk=max_chunk)   # fresh sample, no parameter updates
                     E, err, variance = pr["energy"], pr["error"], pr["variance"]
                     acc, tau, rhat = pr["acceptance"], pr["tau"], pr["R_hat"]
                     source = "VMC"
@@ -197,8 +191,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     return rows
 
 # eb = [1]
-eb = [0, .1, .3, .5, 1, 1.5, 2]
-n = [1, 2, 3]
+eb = [ 1]
+n = [10]
 iters = 400
 lr = .005
 extra_shells = 1
@@ -206,6 +200,7 @@ chains = 1000
 samples_per_chain = 30
 production_per_chain = 100
 seed = 123
+max_chunk = 2000   # samples per E_L evaluation on the GPU: lower it if memory runs out
 plot = True   # save optimization + production diagnostic plots for every (n, EB)
 run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
 warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
@@ -214,4 +209,4 @@ sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
       extra_shells=extra_shells, n_chains=chains,
       samples_per_chain=samples_per_chain,
       production_per_chain=production_per_chain,
-      seed=seed, plot=plot)
+      seed=seed, plot=plot, max_chunk=max_chunk)
