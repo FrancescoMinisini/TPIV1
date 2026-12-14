@@ -1,18 +1,23 @@
 """Compare our VMC ground-state energies with Fig. 2(b) of Laird et al., arXiv:2408.17015v2.
 
+Run: python fig2b_compare.py [run]    run: a folder name in out/ or a path; default the newest run
+
 The paper's curves are read from the vector paths in the PDF (no digitizing by eye):
-  fig2b_paper.csv       paper data: n (= N_up = N_down), state (GS / 1ES), EB, energy
-  out/fig2b_compare.png our VMC (out/fig2b_vmc.csv) on top of the paper's ground state,
-                        plus the difference VMC - paper
+  fig2b_paper.csv          paper data: n (= N_up = N_down), state (GS / 1ES), EB, energy
+  <run>/fig2b_compare.png  our VMC (<run>/fig2b_vmc.csv) on top of the paper's ground state,
+                           plus the difference VMC - paper
 """
 import csv
+import sys
+from pathlib import Path
 import numpy as np
 import fitz          # PyMuPDF
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from runs import find_run
 
-PDF, PAPER_CSV = "2408.17015v2.pdf", "fig2b_paper.csv"
-VMC_CSV, OUT = "out/fig2b_vmc.csv", "out/fig2b_compare.png"
+HERE = Path(__file__).resolve().parent
+PDF, PAPER_CSV = str(HERE/"2408.17015v2.pdf"), HERE/"fig2b_paper.csv"
 PDF_COLORS = {1: (0.5, 0.0, 0.5), 2: (0.2, 0.7, 0.5), 3: (0.1, 0.4, 1.0)}   # line colors in the PDF
 COLORS = {1: "#A040B0", 2: "#2E8B57", 3: "#4169E1"}                         # purple, green, blue (CVD-checked)
 
@@ -53,8 +58,8 @@ def load_paper():
     return {k: np.array(sorted(v)).T for k, v in paper.items()}       # (n, state) -> (EB, E)
 
 
-def load_vmc():
-    with open(VMC_CSV) as f:
+def load_vmc(path):
+    with open(path) as f:
         rows = [r for r in csv.DictReader(f) if r["source"] == "VMC"]
     return {n: np.array([(float(r["EB"]), float(r["energy"]), float(r["error"]))
                          for r in rows if int(r["n_up"]) == n]).T for n in (1, 2, 3)}
@@ -70,7 +75,7 @@ def check(paper):
     print(f"  1+1 GS vs exact 2-EB: max deviation {np.max(np.abs(e-(2-eb))):.3f}")
 
 
-def plot(paper, vmc):
+def plot(paper, vmc, out):
     fig, (ax, axr) = plt.subplots(2, 1, figsize=(6.5, 6.5), sharex=True,
                                   gridspec_kw=dict(height_ratios=(2, 1)))
     print(f"\n  {'':4s} {'EB':>4s} {'VMC':>16s} {'paper':>7s} {'VMC-paper':>10s}")
@@ -79,6 +84,8 @@ def plot(paper, vmc):
         eb, e = paper[n, "GS"]
         ax.plot(eb, e, color=c, lw=1.5)
         ax.text(0.04, e[0]+0.35, f"{n}+{n}", color="0.15")             # direct label at the line start
+        if vmc[n].size == 0:                                            # population not in this run
+            continue
         x, E, dE = vmc[n]
         ax.errorbar(x, E, yerr=dE, fmt="o", color=c, ms=5, mfc="white", mew=1.5, capsize=2)
         diff = E - np.interp(x, eb, e)
@@ -97,13 +104,14 @@ def plot(paper, vmc):
     for a in (ax, axr):
         a.grid(alpha=.3, lw=.5)
     fig.tight_layout()
-    fig.savefig(OUT, dpi=180)
-    print(f"\nsaved {OUT}")
+    fig.savefig(out, dpi=180)
+    print(f"\nsaved {out}")
 
 
 if __name__ == "__main__":
+    run = find_run(sys.argv[1] if len(sys.argv) > 1 else None)
     extract()
     paper = load_paper()
     print(f"extracted {sum(v.shape[1] for v in paper.values())} points -> {PAPER_CSV}")
     check(paper)
-    plot(paper, load_vmc())
+    plot(paper, load_vmc(run/"fig2b_vmc.csv"), run/"fig2b_compare.png")

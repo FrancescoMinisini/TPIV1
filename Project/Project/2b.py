@@ -1,6 +1,8 @@
 from core import *
 from numerical2body import *
+from runs import new_run, find_run
 import csv
+import json
 import matplotlib.pyplot as plt
 
 C_VMC, C_REF = "royalblue", "0.35"   # VMC data / exact or reference curves
@@ -97,40 +99,69 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, output="fig2b_vmc.csv", plot=False):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False):
     """Run one independent ground-state optimization per (N_up, EB).
 
     Energies at EB=0 are exact noninteracting references, not MC results.
     Each positive EB is calibrated once and reused for all populations.
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
+
+    Every file goes into the new folder out/<run_name> (see runs.new_run), and the
+    optimized parameters of each (n, EB) are kept there as
+    fig2b_vmc_params_<tag>.npz. With warmstart (an earlier run: a
+    folder name in out/, or a path) each (n, EB) starts from that run's
+    parameters instead of the default initialization; a point that run did
+    not optimize starts cold. The ansatz and its sizes (extra_shells) must match.
     """
     EB_values = sorted(set(float(x) for x in EB_values))
-    base = output.rsplit(".", 1)[0]
+    if warmstart is not None:
+        warmstart = find_run(warmstart)
+        if not any(warmstart.glob("fig2b_vmc_params_*.npz")):
+            raise FileNotFoundError(f"{warmstart} holds no saved parameters to warm start from")
+    run_dir = new_run(run_name)     # after the checks: a bad warmstart leaves no empty folder
+    print(f"run folder: {run_dir}", flush=True)
+    with open(run_dir/"config.json", "w") as f:   # what produced this folder
+        json.dump(dict(warmstart=warmstart and str(warmstart), EB_values=EB_values,
+                       populations=list(populations), n_iter=n_iter, lr=lr,
+                       extra_shells=extra_shells, n_chains=n_chains,
+                       samples_per_chain=samples_per_chain,
+                       production_per_chain=production_per_chain, seed=seed), f, indent=2)
+    base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
-              "acceptance", "tau", "R_hat", "source")
-    with open(output, "w", newline="") as file:
+              "acceptance", "tau", "R_hat", "source", "init")
+    with open(f"{base}.csv", "w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
         for i, EB in enumerate(EB_values):
             p = calibrate_potential(EB)
             print(f"EB={EB:g}: D={p['D']:.6g}, R0={p['R0']:.6g}, r2D={p['r2D']:.6g}", flush=True)
             for n in populations:
+                tag = f"{n}+{n}_EB{EB:g}"
                 if EB == 0:
                     E, err, variance = exact_energy(n, n), 0., 0.
                     acc = tau = rhat = float("nan")
-                    source = "noninteracting_exact"
+                    source, init = "noninteracting_exact", ""
                 else:
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n)
+                    params, init = None, "cold"
+                    if warmstart is not None:
+                        ckpt = warmstart/f"fig2b_vmc_params_{tag}.npz"
+                        if ckpt.exists():
+                            with np.load(ckpt) as saved:
+                                params = dict(saved)
+                            init = warmstart.name
+                        else:
+                            print(f"{n}+{n}: {warmstart.name} has no {ckpt.name}, cold start", flush=True)
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params)
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
+                    np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
                     h = optimization_history(log)
                     pr = production(vs, H, n, production_per_chain)   # fresh sample, no parameter updates
                     E, err, variance = pr["energy"], pr["error"], pr["variance"]
                     acc, tau, rhat = pr["acceptance"], pr["tau"], pr["R_hat"]
                     source = "VMC"
-                    # Raw data, one file each per (n, EB): <output>_opt_<tag>.csv and <output>_prod_<tag>.npz
-                    tag = f"{n}+{n}_EB{EB:g}"
+                    # Raw data, one file each per (n, EB): fig2b_vmc_opt_<tag>.csv and fig2b_vmc_prod_<tag>.npz
                     np.savetxt(f"{base}_opt_{tag}.csv",
                                np.column_stack([np.arange(len(h["energy"])), *h.values()]),
                                delimiter=",", header="iteration,"+",".join(h), comments="")
@@ -144,7 +175,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
                         plot_production(pr, f"{base}_prod_{tag}.png", title, n)
                 row = dict(n_up=n, n_down=n, EB=EB, D=p["D"], R0=p["R0"],
                            r2D=p["r2D"], energy=E, error=err, variance=variance,
-                           acceptance=acc, tau=tau, R_hat=rhat, source=source)
+                           acceptance=acc, tau=tau, R_hat=rhat, source=source, init=init)
                 rows.append(row)
                 writer.writerow(row)
                 file.flush()
@@ -162,7 +193,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
            ylabel=r"$E_{GS}/(\hbar\omega_r)$")
     ax.legend()
     fig.tight_layout()
-    fig.savefig(base+".png", dpi=180)
+    fig.savefig(f"{base}.png", dpi=180)
     return rows
 
 # eb = [1]
@@ -175,11 +206,12 @@ chains = 1000
 samples_per_chain = 30
 production_per_chain = 100
 seed = 123
-output = "out/fig2b_vmc.csv"
 plot = True   # save optimization + production diagnostic plots for every (n, EB)
+run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
+warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
 
-sweep(eb, n, n_iter=iters, lr=lr,
+sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
       extra_shells=extra_shells, n_chains=chains,
       samples_per_chain=samples_per_chain,
       production_per_chain=production_per_chain,
-      seed=seed, output=output, plot=plot)
+      seed=seed, plot=plot)
