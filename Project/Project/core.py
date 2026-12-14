@@ -61,6 +61,76 @@ def opposite_spin_r2(r, n_up):
     d = r[..., :n_up, None, :] - r[..., None, n_up:, :]
     return jnp.sum(d*d, axis=-1)
 
+class SlaterJastrow(nn.Module):
+    n_up: int
+    n_down: int
+    extra_shells: int = 1
+    jastrow_sum_cutoff: int = 8
+    optimize_orbitals: bool = True
+
+    def setup(self):
+
+        min_shells = math.ceil((math.sqrt(1 + 8 * max(self.n_up, self.n_down)) - 1) / 2)
+
+        n_shells = min_shells + self.extra_shells
+
+        K = n_shells * (n_shells + 1) // 2
+
+        self.labels = occupied_orbitals(K)
+
+        # Orbital coefficient matrices
+        if self.optimize_orbitals:
+            self.C_up = self.param("C_up",lambda key: jnp.eye(K, dtype=jnp.float64)[:, :self.n_up])
+            self.C_down = self.param( "C_down",lambda key: jnp.eye(K, dtype=jnp.float64)[:, :self.n_down])
+
+        else:
+            self.C_up = jnp.eye(K, dtype=jnp.float64)[:, :self.n_up]
+            self.C_down = jnp.eye(K, dtype=jnp.float64)[:, :self.n_down]
+
+        # Jastrow parameters
+        self.a = self.param("A", lambda key: jnp.zeros((self.jastrow_sum_cutoff,), dtype=jnp.float64))
+
+        self.log_widths = self.param("log_widths", lambda key: jnp.log( jnp.geomspace(0.05, 2.5, self.jastrow_sum_cutoff)))
+
+    def slater_matrices(self, up, down):
+        phi_up = orbital_matrix(up, self.labels)
+        phi_down = orbital_matrix(down, self.labels)
+
+        D_up = phi_up @ self.C_up
+        D_down = phi_down @ self.C_down
+
+        return D_up, D_down
+
+    def jastrow(self, r):
+        r2 = opposite_spin_r2(r, self.n_up)
+        widths = jnp.exp(self.log_widths)
+        basis = jnp.exp(-r2[..., None] / (2 * widths**2))
+        
+        return jnp.sum(basis, axis=(-3, -2)) @ self.a
+
+    def signed_logpsi(self, x):
+
+        r = x.reshape(x.shape[:-1] + (self.n_up + self.n_down, 2) )
+
+        up = r[..., :self.n_up, :]
+        down = r[..., self.n_up:, :]
+
+        D_up, D_down = self.slater_matrices(up, down)
+
+        sign_up, logdet_up = jnp.linalg.slogdet(D_up)
+        sign_down, logdet_down = jnp.linalg.slogdet(D_down)
+
+        sign = sign_up * sign_down
+        logdet = logdet_up + logdet_down
+
+        gaussian = -0.5 * jnp.sum(r**2, axis=(-2, -1))
+
+        logpsi = logdet + gaussian + self.jastrow(r)
+
+        return sign, logpsi
+
+    def __call__(self, x):
+        return self.signed_logpsi(x)[1]
 
 class AGPJastrow(nn.Module):
     n_up: int

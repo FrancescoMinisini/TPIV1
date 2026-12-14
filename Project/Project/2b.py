@@ -65,6 +65,38 @@ def plot_optimization(h, path, title, E_final=None, E_exact=None):
     fig.savefig(path, dpi=150)
     plt.close(fig)
 
+
+def plot_production(p, path, title, n):
+    fig, ax = plt.subplots(2, 2, figsize=(9, 6.5))
+    lag = np.arange(len(p["acf"]))
+    ax[0, 0].plot(lag, p["acf"], "o-", color=C_VMC, ms=3, lw=1)
+    ax[0, 0].axhline(0, color=C_REF, lw=.8)
+    ax[0, 0].set(xlabel="lag (recorded samples)", ylabel=r"autocorrelation of $E_L$",
+                 title=rf"$\tau$ = {p['tau']:.1f} samples")
+    run = p["running"]
+    k = np.arange(1, len(run["mean"])+1)
+    ax[0, 1].plot(k, run["mean"], color=C_VMC, lw=1)
+    ax[0, 1].fill_between(k, run["mean"]-run["error"], run["mean"]+run["error"], color=C_VMC, alpha=.3, lw=0)
+    ax[0, 1].set(xlabel="samples per chain", ylabel="running mean of E",
+                 title=f"E = {p['energy']:.4f} ± {p['error']:.4f}")
+    r, dens, ddens = p["density"]
+    ax[1, 0].plot(r, dens, color=C_VMC, lw=1.5, label="VMC")
+    ax[1, 0].fill_between(r, dens-ddens, dens+ddens, color=C_VMC, alpha=.3, lw=0)
+    ax[1, 0].plot(r, exact_radial_density(r, n, n), color=C_REF, ls="--", lw=1, label="noninteracting")
+    ax[1, 0].set(xlabel="r", ylabel="n(r)", title="radial density")
+    ax[1, 0].legend(frameon=False)
+    rp, P = p["pair"]
+    ax[1, 1].plot(rp, P, color=C_VMC, lw=1.5)
+    ax[1, 1].set(xlabel=r"$|r_\uparrow - r_\downarrow|$", ylabel="P(r) per unit area",
+                 title="opposite-spin pair distribution")
+    for a in ax.flat:
+        a.grid(alpha=.3, lw=.5)
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, output="fig2b_vmc.csv", plot=False):
     """Run one independent ground-state optimization per (N_up, EB).
 
@@ -90,7 +122,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
                     acc = tau = rhat = float("nan")
                     source = "noninteracting_exact"
                 else:
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=8, discard=200, seed=seed+100*i+n)
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n)
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
                     h = optimization_history(log)
                     pr = production(vs, H, n, production_per_chain)   # fresh sample, no parameter updates
@@ -109,6 +141,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
                         title = rf"{n}+{n}, $\epsilon_b$={EB:g}"
                         plot_optimization(h, f"{base}_opt_{tag}.png", title, E_final=E,
                                           E_exact=2-EB if n == 1 else None)  # the paper's only exact value: E_1+1 = 2 - eps_b
+                        plot_production(pr, f"{base}_prod_{tag}.png", title, n)
                 row = dict(n_up=n, n_down=n, EB=EB, D=p["D"], R0=p["R0"],
                            r2D=p["r2D"], energy=E, error=err, variance=variance,
                            acceptance=acc, tau=tau, R_hat=rhat, source=source)
@@ -135,11 +168,11 @@ def sweep(EB_values, populations=(1, 2, 3), *, n_iter=300, lr=0.01, extra_shells
 # eb = [1]
 eb = [0, .1, .3, .5, 1, 1.5, 2]
 n = [1, 2, 3]
-iters = 300
+iters = 400
 lr = .005
-extra_shells = 2
+extra_shells = 1
 chains = 1000
-samples_per_chain = 10
+samples_per_chain = 30
 production_per_chain = 100
 seed = 123
 output = "out/fig2b_vmc.csv"
