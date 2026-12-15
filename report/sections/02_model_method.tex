@@ -1,0 +1,94 @@
+% ============================================================
+\section{Model and Method}
+\label{sec:model_method}
+
+% ------------------------------------------------------------
+\subsection{System and Hamiltonian}
+\label{sec:hamiltonian}
+% N_up + N_down fermions, equal masses, 2D isotropic harmonic trap.
+% Oscillator units hbar = m = omega = 1.
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Interaction Potential and Two-Body Problem}
+\label{sec:two_body}
+
+\subsubsection{Interaction potential}
+\label{sec:potential}
+% Opposite-spin attraction V(r) = -V0 sech^2(r/R0); range R0.
+\todo{}
+
+\subsubsection{Calibration to the binding energy}
+\label{sec:calibration}
+% Free-space relative problem: V0 (and R0) from E_B and the effective range r_2D.
+\todo{}
+
+\subsubsection{Exact solution in the trap}
+\label{sec:two_body_trap}
+% Same V0 with the trap: exact E_2 and relative wave function f_0(r), used as benchmark.
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Variational Monte Carlo}
+\label{sec:vmc}
+
+\subsubsection{Variational principle and local energy}
+\label{sec:variational_principle}
+\todo{}
+
+\subsubsection{Metropolis sampling}
+\label{sec:metropolis}
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Trial Wave Functions}
+\label{sec:ansatz}
+
+\subsubsection{Single-particle orbitals and shell filling}
+\label{sec:orbitals}
+% 2D oscillator orbitals, shell degeneracies, closed vs open shells.
+\todo{}
+
+\subsubsection{Slater--Jastrow wave function}
+\label{sec:slater_jastrow}
+\todo{}
+
+\subsubsection{AGP--Jastrow (paired) wave function}
+\label{sec:agp_jastrow}
+% Antisymmetrized geminal power: pair orbital built on an extended set of shells.
+\todo{}
+
+\subsubsection{Jastrow factor}
+\label{sec:jastrow}
+% u(r) as a sum of Gaussians with fixed, geometrically spaced widths.
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Wave-Function Optimization}
+\label{sec:optimization}
+% Energy gradient, stochastic reconfiguration, learning rate, diagonal shift,
+% warm starts across interaction strengths.
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Observables and Statistical Analysis}
+\label{sec:observables}
+
+\subsubsection{Energy and variance}
+\label{sec:energy_estimator}
+\todo{}
+
+\subsubsection{Radial density and pair distribution function}
+\label{sec:density_pair}
+\todo{}
+
+\subsubsection{Error estimation and convergence diagnostics}
+\label{sec:errors}
+% Autocorrelation time, error of the mean, R-hat across chains, acceptance rate.
+\todo{}
+
+% ------------------------------------------------------------
+\subsection{Implementation}
+\label{sec:implementation}
+% NetKet + JAX, code structure, numerical choices; parameters in Appendix B.
+\todo{}
