@@ -59,10 +59,14 @@ def load_paper():
 
 
 def load_vmc(path):
+    """(ansatz, n) -> (EB, E, dE), sorted by EB. Runs older than the ansatz column were all AGP."""
+    vmc = {}
     with open(path) as f:
-        rows = [r for r in csv.DictReader(f) if r["source"] == "VMC"]
-    return {n: np.array([(float(r["EB"]), float(r["energy"]), float(r["error"]))
-                         for r in rows if int(r["n_up"]) == n]).T for n in (1, 2, 3)}
+        for r in csv.DictReader(f):
+            if r["source"] == "VMC":
+                vmc.setdefault((r.get("ansatz") or "agp", int(r["n_up"])), []).append(
+                    (float(r["EB"]), float(r["energy"]), float(r["error"])))
+    return {k: np.array(sorted(v)).T for k, v in vmc.items()}
 
 
 def check(paper):
@@ -75,32 +79,49 @@ def check(paper):
     print(f"  1+1 GS vs exact 2-EB: max deviation {np.max(np.abs(e-(2-eb))):.3f}")
 
 
+ANSATZ_STYLE = {"agp": dict(marker="o", ls="-", open=True, name="AGP"),          # color = population,
+                "slater": dict(marker="s", ls="--", open=False, name="Slater")}  # marker/line = ansatz
+
+
 def plot(paper, vmc, out):
     fig, (ax, axr) = plt.subplots(2, 1, figsize=(6.5, 6.5), sharex=True,
                                   gridspec_kw=dict(height_ratios=(2, 1)))
-    print(f"\n  {'':4s} {'EB':>4s} {'VMC':>16s} {'paper':>7s} {'VMC-paper':>10s}")
+    ansatze = [a for a in ANSATZ_STYLE if any(k[0] == a for k in vmc)]   # those in this run
+    n_series = 3*len(ansatze)
+    print(f"\n  {'':4s} {'ansatz':6s} {'EB':>4s} {'VMC':>16s} {'paper':>7s} {'VMC-paper':>10s}")
     for k, n in enumerate((1, 2, 3)):
         c = COLORS[n]
         eb, e = paper[n, "GS"]
         ax.plot(eb, e, color=c, lw=1.5)
         ax.text(0.04, e[0]+0.35, f"{n}+{n}", color="0.15")             # direct label at the line start
-        if vmc[n].size == 0:                                            # population not in this run
-            continue
-        x, E, dE = vmc[n]
-        ax.errorbar(x, E, yerr=dE, fmt="o", color=c, ms=5, mfc="white", mew=1.5, capsize=2)
-        diff = E - np.interp(x, eb, e)
-        axr.errorbar(x+0.025*(k-1), diff, yerr=dE, fmt="o-", color=c, ms=4, lw=1, capsize=2,
-                     label=f"{n}+{n}")                                  # small x offset: no overlap
-        for xi, Ei, dEi, di in zip(x, E, dE, diff):
-            print(f"  {n}+{n} {xi:4.1f} {Ei:8.4f} ± {dEi:.4f} {Ei-di:7.3f} {di:+10.4f}")
+        for j, a in enumerate(ansatze):
+            if (a, n) not in vmc:                                       # population not in this run
+                continue
+            st = ANSATZ_STYLE[a]
+            mfc = "white" if st["open"] else c
+            x, E, dE = vmc[a, n]
+            ax.errorbar(x, E, yerr=dE, fmt=st["marker"], color=c, ms=5, mfc=mfc, mew=1.5, capsize=2,
+                        zorder=3 if st["open"] else 2)                # open markers stay visible on top
+            diff = E - np.interp(x, eb, e)
+            shift = 0.012*(k*len(ansatze) + j - (n_series-1)/2)        # small x offset: no overlap
+            axr.errorbar(x+shift, diff, yerr=dE, marker=st["marker"], ls=st["ls"], color=c,
+                         ms=4, mfc=mfc, lw=1, capsize=2)
+            for xi, Ei, dEi, di in zip(x, E, dE, diff):
+                print(f"  {n}+{n} {st['name']:6s} {xi:4.1f} {Ei:8.4f} ± {dEi:.4f} {Ei-di:7.3f} {di:+10.4f}")
+    ansatz_handles = [Line2D([], [], color="0.3", marker=ANSATZ_STYLE[a]["marker"], mew=1.5,
+                             mfc="white" if ANSATZ_STYLE[a]["open"] else "0.3", ls="",
+                             label=f"VMC, {ANSATZ_STYLE[a]['name']}") for a in ansatze]
     ax.set(ylabel=r"$E_{GS}/(\hbar\omega_r)$", xlim=(0, 2.05), ylim=(0, 11.2))
     ax.legend(handles=[Line2D([], [], color="0.3", lw=1.5, label="Laird et al. (paper, Fig. 2b)"),
-                       Line2D([], [], color="0.3", marker="o", mfc="white", mew=1.5, ls="",
-                              label="VMC (error bars smaller than symbols)")],
-              frameon=False, loc="upper right")
+                       *ansatz_handles], frameon=False, loc="upper right")
     axr.axhline(0, color="0.35", lw=0.8)
     axr.set(xlabel=r"$\epsilon_b/(\hbar\omega_r)$", ylabel=r"VMC $-$ paper")
-    axr.legend(frameon=False, ncol=3, loc="upper left")
+    axr.legend(handles=[*(Line2D([], [], color=COLORS[n], lw=1.5, label=f"{n}+{n}") for n in (1, 2, 3)),
+                        *(Line2D([], [], color="0.3", lw=1, ls=ANSATZ_STYLE[a]["ls"],
+                                 marker=ANSATZ_STYLE[a]["marker"], ms=4,
+                                 mfc="white" if ANSATZ_STYLE[a]["open"] else "0.3",
+                                 label=ANSATZ_STYLE[a]["name"]) for a in ansatze)],
+               frameon=False, ncol=3, loc="upper left")
     for a in (ax, axr):
         a.grid(alpha=.3, lw=.5)
     fig.tight_layout()

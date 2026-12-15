@@ -98,8 +98,8 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000):
-    """Run one independent ground-state optimization per (N_up, EB).
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp"):
+    """Run one independent ground-state optimization per (N_up, EB, ansatz).
 
     Energies at EB=0 are exact noninteracting references, not MC results.
     Each positive EB is calibrated once and reused for all populations.
@@ -108,6 +108,9 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
 
     """
     EB_values = sorted(set(float(x) for x in EB_values))
+    ansatze = [ansatz] if isinstance(ansatz, str) else list(ansatz)   # one name or a list: one run each
+    if not set(ansatze) <= set(ANSATZE):   # before any folder or hours of optimization
+        raise ValueError(f"ansatz must be among {ANSATZE}, got {ansatz!r}")
     if warmstart is not None:
         warmstart = find_run(warmstart)
         if not any(warmstart.glob("fig2b_vmc_params_*.npz")):
@@ -120,19 +123,19 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        extra_shells=extra_shells, n_chains=n_chains,
                        samples_per_chain=samples_per_chain,
                        production_per_chain=production_per_chain, seed=seed,
-                       max_chunk=max_chunk), f, indent=2)
+                       max_chunk=max_chunk, ansatz=ansatze), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
-              "acceptance", "tau", "R_hat", "source", "init")
+              "acceptance", "tau", "R_hat", "source", "init", "ansatz")
     with open(f"{base}.csv", "w", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
         for i, EB in enumerate(EB_values):
             p = calibrate_potential(EB)
             print(f"EB={EB:g}: D={p['D']:.6g}, R0={p['R0']:.6g}, r2D={p['r2D']:.6g}", flush=True)
-            for n in populations:
-                tag = f"{n}+{n}_EB{EB:g}"
+            for n, ansatz in ((n, a) for n in populations for a in ansatze):
+                tag = f"{n}+{n}_EB{EB:g}_{ansatz}"
                 if EB == 0:
                     E, err, variance = exact_energy(n, n), 0., 0.
                     acc = tau = rhat = float("nan")
@@ -141,13 +144,15 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                     params, init = None, "cold"
                     if warmstart is not None:
                         ckpt = warmstart/f"fig2b_vmc_params_{tag}.npz"
+                        if not ckpt.exists() and ansatz == "agp":   # older runs: AGP only, no ansatz in the name
+                            ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}.npz"
                         if ckpt.exists():
                             with np.load(ckpt) as saved:
                                 params = dict(saved)
                             init = warmstart.name
                         else:
-                            print(f"{n}+{n}: {warmstart.name} has no {ckpt.name}, cold start", flush=True)
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk))
+                            print(f"{n}+{n} {ansatz}: {warmstart.name} has no {ckpt.name}, cold start", flush=True)
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk), ansatz=ansatz)
                     log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
                     np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
                     h = optimization_history(log)
@@ -163,26 +168,27 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                              density_r=pr["density"][0], density=pr["density"][1],
                              density_err=pr["density"][2], pair_r=pr["pair"][0], pair=pr["pair"][1])
                     if plot:
-                        title = rf"{n}+{n}, $\epsilon_b$={EB:g}"
+                        title = rf"{n}+{n}, $\epsilon_b$={EB:g}, {ansatz}"
                         plot_optimization(h, f"{base}_opt_{tag}.png", title, E_final=E,
                                           E_exact=2-EB if n == 1 else None)  # the paper's only exact value: E_1+1 = 2 - eps_b
                         plot_production(pr, f"{base}_prod_{tag}.png", title, n)
                 row = dict(n_up=n, n_down=n, EB=EB, D=p["D"], R0=p["R0"],
                            r2D=p["r2D"], energy=E, error=err, variance=variance,
-                           acceptance=acc, tau=tau, R_hat=rhat, source=source, init=init)
+                           acceptance=acc, tau=tau, R_hat=rhat, source=source, init=init, ansatz=ansatz)
                 rows.append(row)
                 writer.writerow(row)
                 file.flush()
-                print(f"{n}+{n}: E={E:.6f} +/- {err:.6f}  acceptance={acc:.2f}  "
+                print(f"{n}+{n} {ansatz}: E={E:.6f} +/- {err:.6f}  acceptance={acc:.2f}  "
                       f"tau={tau:.1f}  R_hat={rhat:.3f}", flush=True)
     fig, ax = plt.subplots(figsize=(6, 4))
     x = np.linspace(0, max(EB_values), 200)
     ax.plot(x, 2-x, ":", color="0.35", label="1+1 exact benchmark")
     for n, color in zip(populations, ["purple", "seagreen", "royalblue"]):
-        rr = [row for row in rows if row["n_up"] == n]
-        ax.errorbar([row["EB"] for row in rr], [row["energy"] for row in rr],
-                    yerr=[row["error"] for row in rr], fmt="o-", color=color,
-                    capsize=3, label=f"{n}+{n}")
+        for ansatz, fmt in zip(ansatze, ["o-", "s--"]):
+            rr = [row for row in rows if row["n_up"] == n and row["ansatz"] == ansatz]
+            ax.errorbar([row["EB"] for row in rr], [row["energy"] for row in rr],
+                        yerr=[row["error"] for row in rr], fmt=fmt, color=color,
+                        capsize=3, label=f"{n}+{n} {ansatz}")
     ax.set(xlabel=r"$\epsilon_b/(\hbar\omega_r)$",
            ylabel=r"$E_{GS}/(\hbar\omega_r)$")
     ax.legend()
@@ -191,8 +197,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     return rows
 
 # eb = [1]
-eb = [ 1]
-n = [10]
+eb = [0.1 , 0.25, 0.5, 1, 1.5, 2.0]
+n = [1, 2, 3]
 iters = 400
 lr = .005
 extra_shells = 1
@@ -200,13 +206,14 @@ chains = 1000
 samples_per_chain = 30
 production_per_chain = 100
 seed = 123
-max_chunk = 2000   # samples per E_L evaluation on the GPU: lower it if memory runs out
-plot = True   # save optimization + production diagnostic plots for every (n, EB)
+# max_chunk = 2000   # samples per E_L evaluation on the GPU: lower it if memory runs out
+plot = True 
 run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
 warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
+ansatz = ["slater", "agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
 
 sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
       extra_shells=extra_shells, n_chains=chains,
       samples_per_chain=samples_per_chain,
       production_per_chain=production_per_chain,
-      seed=seed, plot=plot, max_chunk=max_chunk)
+      seed=seed, plot=plot, ansatz=ansatz)
