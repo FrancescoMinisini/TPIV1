@@ -57,7 +57,7 @@ class MCCorrelationEstimator:
         return jnp.exp(-r2 / (2 * self.width**2)) / (2 * jnp.pi * self.width**2)
 
     def sample_displacements(self, x):
-        """Draw independent s,t for each flattened configuration."""
+        """Draw two independent Gaussian points per configuration (the new positions)."""
         self.key, key_s, key_t = jax.random.split(self.key, 3)
         shape = (x.shape[0], self.D)
         s = self.width * jax.random.normal(key_s, shape, dtype=x.dtype)
@@ -124,8 +124,14 @@ class MCCorrelationEstimator:
         # independent displacements. No additional MCMC steps are taken.
         x = jnp.repeat(x, self.n_displacements, axis=0)
 
-        s, t = self.sample_displacements(x)
-        q_s, q_t = self.gaussian_pdf(s), self.gaussian_pdf(t)
+        # Draw the NEW positions r', r'' ~ q around the trap centre; s = r' - r_i.
+        # q on s itself has infinite variance: E[(Psi(X_i^s)/Psi(X))^2] = 1 for
+        # every s, so the integral of 1/q(s) diverges. On r' it is the density
+        # over q, which decays as long as q is wider than the cloud's tail.
+        r_new, r_new2 = self.sample_displacements(x)
+        q_s, q_t = self.gaussian_pdf(r_new), self.gaussian_pdf(r_new2)
+        r = x.reshape(-1, self.N, self.D)
+        s, t = r_new - r[:, 0], r_new2 - r[:, self.n_up]
         R_up, R_down, R_both = self.wavefunction_ratios(x, s, t)
         phase_s = self.fourier_phase(s, momenta)
         phase_t = self.fourier_phase(t, momenta_prime)
