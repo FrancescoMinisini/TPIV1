@@ -17,7 +17,22 @@ def optimization_history(log):
     E = log.data["Energy"]
     return dict(energy=np.real(E["Mean"]), error=np.real(E["Sigma"]),
                 variance=np.real(E["Variance"]), R_hat=np.asarray(E["R_hat"]),
-                acceptance=np.asarray(log.data["acceptance"]))
+                acceptance=np.asarray(log.data["acceptance"]),
+                sigma=np.asarray(log.data["sigma"]))   # Gaussian step, see shrink_sigma
+
+
+HISTORY = ("energy", "error", "variance", "R_hat", "acceptance", "sigma")   # what optimization_history returns
+
+
+def load_history(path=None):
+    """An earlier run's fig2b_vmc_opt_<tag>.csv as optimization_history; empty if there is none.
+
+    Columns older files lack (sigma) come back as NaN.
+    """
+    if path is None or not path.exists():
+        return {k: np.empty(0) for k in HISTORY}
+    data = np.atleast_1d(np.genfromtxt(path, delimiter=",", names=True))
+    return {k: data[k] if k in data.dtype.names else np.full(len(data), np.nan) for k in HISTORY}
 
 
 def production(vs, H, n, per_chain, discard=500, max_chunk=2000):
@@ -57,6 +72,7 @@ def plot_optimization(h, path, title, E_final=None, E_exact=None):
     ax[1].set(ylabel=r"Var $E_L$")             # 0 for an exact eigenstate
     ax[2].plot(it, h["acceptance"], color=C_VMC, lw=1)
     ax[2].set(ylabel="acceptance")
+    ax[2].twinx().plot(it, h["sigma"], color=C_REF, lw=1, ls="--")   # step: dashed, right axis
     ax[3].plot(it, h["R_hat"], color=C_VMC, lw=1)
     ax[3].axhline(1, color=C_REF, ls="--", lw=1)   # 1 = chains agree
     ax[3].set(ylabel=r"$\hat R$", xlabel="iteration")
@@ -98,9 +114,11 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp"):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5):
     """Run one independent ground-state optimization per (N_up, EB, ansatz).
 
+    n_iter is the total number of iterations: a warm start runs only the ones its
+    source has not done yet, and its saved history continues the source's.
     Energies at EB=0 are exact noninteracting references, not MC results.
     Each positive EB is calibrated once and reused for all populations.
     For final results repeat with more shells/samples and independent seeds.
@@ -123,7 +141,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        extra_shells=extra_shells, n_chains=n_chains,
                        samples_per_chain=samples_per_chain,
                        production_per_chain=production_per_chain, seed=seed,
-                       max_chunk=max_chunk, ansatz=ansatze), f, indent=2)
+                       max_chunk=max_chunk, ansatz=ansatze,
+                       target_acceptance=target_acceptance), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
@@ -141,7 +160,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                     acc = tau = rhat = float("nan")
                     source, init = "noninteracting_exact", ""
                 else:
-                    params, init = None, "cold"
+                    params, init, prev = None, "cold", load_history()
                     if warmstart is not None:
                         ckpt = warmstart/f"fig2b_vmc_params_{tag}.npz"
                         if not ckpt.exists() and ansatz == "agp":   # older runs: AGP only, no ansatz in the name
@@ -150,12 +169,20 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                             with np.load(ckpt) as saved:
                                 params = dict(saved)
                             init = warmstart.name
+                            prev = load_history(ckpt.with_name(ckpt.name.replace("_params_", "_opt_").replace(".npz", ".csv")))
                         else:
                             print(f"{n}+{n} {ansatz}: {warmstart.name} has no {ckpt.name}, cold start", flush=True)
-                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=0.3, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk), ansatz=ansatz)
-                    log = optimize(H, vs, n_iter=n_iter, lr=lr, diag_shift=1e-1)
+                    todo = max(n_iter - len(prev["energy"]), 0)
+                    print(f"{n}+{n} {ansatz}: {len(prev['energy'])} iterations done, {todo} to go", flush=True)
+                    known = prev["sigma"][np.isfinite(prev["sigma"])]
+                    sigma = known[-1] if len(known) else 0.3   # go on with the step the source ended on
+                    H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=sigma, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk), ansatz=ansatz)
+                    new = load_history()
+                    if todo:
+                        new = optimization_history(optimize(H, vs, n_iter=todo, lr=lr, diag_shift=1e-1,
+                                                            target_acceptance=target_acceptance))
                     np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
-                    h = optimization_history(log)
+                    h = {k: np.concatenate([prev[k], new[k]]) for k in HISTORY}   # the whole history, warm start included
                     pr = production(vs, H, n, production_per_chain, max_chunk=max_chunk)   # fresh sample, no parameter updates
                     E, err, variance = pr["energy"], pr["error"], pr["variance"]
                     acc, tau, rhat = pr["acceptance"], pr["tau"], pr["R_hat"]
@@ -199,7 +226,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
 # eb = [1]
 eb = [1]
 n = [4 , 5, 6]
-iters = 600
+iters = 600        # total iterations: a warm start runs only the ones still missing
 lr = .005
 extra_shells = 1
 chains = 1000
@@ -211,9 +238,10 @@ plot = True
 run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
 warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
 ansatz = ["agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
+target_acceptance = 0.5   # the Gaussian step (starts at 0.3) shrinks by 10% per iteration below this; 0: fixed
 
 sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
       extra_shells=extra_shells, n_chains=chains,
       samples_per_chain=samples_per_chain,
       production_per_chain=production_per_chain,
-      seed=seed, plot=plot, ansatz=ansatz)
+      seed=seed, plot=plot, ansatz=ansatz, target_acceptance=target_acceptance)

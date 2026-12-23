@@ -287,9 +287,31 @@ def chunk_for(n_samples, max_chunk):
     return max(d for d in range(1, min(n_samples, max_chunk)+1) if n_samples % d == 0)
 
 
+def shrink_sigma(target_acceptance=0.5, factor=0.9, sigma_min=1e-3):
+    """driver.run callback: sigma *= factor after every iteration whose acceptance < target.
+
+    Only ever decreases sigma; target_acceptance=0 keeps it fixed. Logs sigma.
+    """
+    def callback(step, log_data, driver):
+        vs = driver.state
+        sigma = float(vs.sampler.rule.sigma)
+        log_data["sigma"] = sigma               # the sigma this iteration sampled with
+        acc = vs.sampler_state.acceptance       # of this iteration's sampling only
+        if acc is not None and acc < target_acceptance and sigma > sigma_min:
+            chains = vs.sampler_state           # setting vs.sampler redraws the chains: keep them
+            vs.sampler = vs.sampler.replace(rule=nk.sampler.rules.GaussianRule(max(factor*sigma, sigma_min)))
+            vs.sampler_state = chains
+        return True
+    return callback
+
+
 def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
-             discard_per_iteration=10):
-    """NetKet VMC using stochastic reconfiguration (natural gradient)."""
+             discard_per_iteration=10, target_acceptance=0.5):
+    """NetKet VMC using stochastic reconfiguration (natural gradient).
+
+    The Gaussian step shrinks while acceptance < target_acceptance (see shrink_sigma);
+    vs keeps the final step, so a later production sample uses it too.
+    """
     # Warm up once with the initial discard configured in build_system.
     vs.sample()
     vs.n_discard_per_chain = discard_per_iteration
@@ -302,7 +324,7 @@ def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
                                        diag_shift=diag_shift))
 
     log = nk.logging.RuntimeLog()
-    driver.run(n_iter=n_iter, out=log)
+    driver.run(n_iter=n_iter, out=log, callback=shrink_sigma(target_acceptance))
     return log
 
 
