@@ -304,7 +304,6 @@ def shrink_sigma(target_acceptance=0.5, factor=0.9, sigma_min=1e-3):
         return True
     return callback
 
-
 def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
              discard_per_iteration=10, target_acceptance=0.5):
     """NetKet VMC using stochastic reconfiguration (natural gradient).

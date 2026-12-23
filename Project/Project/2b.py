@@ -223,10 +223,9 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     fig.savefig(f"{base}.png", dpi=180)
     return rows
 
-# eb = [1]
-eb = [1]
-n = [4 , 5, 6]
-iters = 600        # total iterations: a warm start runs only the ones still missing
+eb = [0.1,0.25,0.5,1.0,1.5,2.0]
+n = [1,2,3]
+iters = 2000        # total iterations: a warm start runs only the ones still missing
 lr = .005
 extra_shells = 1
 chains = 1000
@@ -237,7 +236,7 @@ max_chunk = None   # samples per E_L evaluation on the GPU: lower it if memory r
 plot = True 
 run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
 warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
-ansatz = ["agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
+ansatz = ["slater","agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
 target_acceptance = 0.5   # the Gaussian step (starts at 0.3) shrinks by 10% per iteration below this; 0: fixed
 
 sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
