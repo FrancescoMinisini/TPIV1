@@ -1,0 +1,25 @@
+{
+  "warmstart": null,
+  "EB_values": [
+    0.79,
+    1.2,
+    1.97
+  ],
+  "populations": [
+    1,
+    2
+  ],
+  "n_iter": 2000,
+  "lr": 0.005,
+  "extra_shells": 1,
+  "n_chains": 1000,
+  "samples_per_chain": 30,
+  "production_per_chain": 100,
+  "seed": 123,
+  "max_chunk": 2000,
+  "ansatz": [
+    "agp"
+  ],
+  "target_acceptance": 0.5,
+  "r2D": -0.1
+}

@@ -114,7 +114,7 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5, r2D=-0.001):
     """Run one independent ground-state optimization per (N_up, EB, ansatz).
 
     n_iter is the total number of iterations: a warm start runs only the ones its
@@ -123,6 +123,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     Each positive EB is calibrated once and reused for all populations.
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
+    r2D: effective range of the potential, -0.001 (~0) in Fig. 2 of the paper, -0.1 in Figs. 3-6.
 
     """
     EB_values = sorted(set(float(x) for x in EB_values))
@@ -142,7 +143,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        samples_per_chain=samples_per_chain,
                        production_per_chain=production_per_chain, seed=seed,
                        max_chunk=max_chunk, ansatz=ansatze,
-                       target_acceptance=target_acceptance), f, indent=2)
+                       target_acceptance=target_acceptance, r2D=r2D), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
@@ -151,7 +152,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
         writer = csv.DictWriter(file, fieldnames=fields)
         writer.writeheader()
         for i, EB in enumerate(EB_values):
-            p = calibrate_potential(EB)
+            p = calibrate_potential(EB, target_r2D=r2D)
             print(f"EB={EB:g}: D={p['D']:.6g}, R0={p['R0']:.6g}, r2D={p['r2D']:.6g}", flush=True)
             for n, ansatz in ((n, a) for n in populations for a in ansatze):
                 tag = f"{n}+{n}_EB{EB:g}_{ansatz}"
@@ -223,24 +224,26 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     fig.savefig(f"{base}.png", dpi=180)
     return rows
 
-eb = [0.1,0.25,0.5,1.0,1.5,2.0]
-n = [1,2,3]
-iters = 2000        # total iterations: a warm start runs only the ones still missing
-lr = .005
-extra_shells = 1
-chains = 1000
-samples_per_chain = 30
-production_per_chain = 100
-seed = 123
-max_chunk = None   # samples per E_L evaluation on the GPU: lower it if memory runs out
-plot = True 
-run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
-warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
-ansatz = ["slater","agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
-target_acceptance = 0.5   # the Gaussian step (starts at 0.3) shrinks by 10% per iteration below this; 0: fixed
+if __name__ == "__main__":   # importable: fig45_runs.py uses sweep
+    eb = [0.1,0.25,0.5,1.0,1.5,2.0]
+    n = [1,2,3]
+    iters = 2000        # total iterations: a warm start runs only the ones still missing
+    lr = .005
+    extra_shells = 1
+    chains = 1000
+    samples_per_chain = 30
+    production_per_chain = 100
+    seed = 123
+    max_chunk = None   # samples per E_L evaluation on the GPU: lower it if memory runs out
+    plot = True 
+    run_name = None    # this run's folder in out/; None -> the start time, e.g. out/2026-12-14_153000
+    warmstart = None   # earlier run to continue from (folder name in out/ or path), e.g. "2026-12-14_153000"
+    ansatz = ["slater","agp"]   # "agp" (AGPJastrow), "slater" (SlaterJastrow), or a list: one run each
+    target_acceptance = 0.5   # the Gaussian step (starts at 0.3) shrinks by 10% per iteration below this; 0: fixed
+    r2D = -0.001   # effective range r2D/l_r^2: ~0, as in Fig. 2 of the paper
 
-sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
-      extra_shells=extra_shells, n_chains=chains,
-      samples_per_chain=samples_per_chain,
-      production_per_chain=production_per_chain,
-      seed=seed, plot=plot, ansatz=ansatz, target_acceptance=target_acceptance)
+    sweep(eb, n, run_name=run_name, warmstart=warmstart, n_iter=iters, lr=lr,
+          extra_shells=extra_shells, n_chains=chains,
+          samples_per_chain=samples_per_chain,
+          production_per_chain=production_per_chain,
+          seed=seed, plot=plot, ansatz=ansatz, target_acceptance=target_acceptance, r2D=r2D)

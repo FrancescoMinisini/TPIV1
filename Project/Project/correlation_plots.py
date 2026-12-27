@@ -157,7 +157,6 @@ def plot(c, title, path):
 
 def main(args):
     paths = [p for a in (args or [None]) for p in models(a)]
-    paths = [Path("out/2026-12-15_131530/fig2b_vmc_params_6+6_EB1_agp.npz")]
     done = []
     for path in paths:
         tag = path.stem.removeprefix("fig2b_vmc_params_")

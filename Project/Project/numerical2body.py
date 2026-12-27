@@ -121,7 +121,7 @@ def scattering_parameters(D, R0, kmax=0.4):
     return float(log_a2D), float(r2D)
 
 
-def calibrate_potential( EB, target_r2D=-0.001, points_per_R0=100, r0_bounds=(0.00625, 0.1)
+def calibrate_potential( EB, target_r2D=-0.001, points_per_R0=100, r0_bounds=(0.00625, 0.15)
 ):
 
     if EB < 0 or target_r2D >= 0:
