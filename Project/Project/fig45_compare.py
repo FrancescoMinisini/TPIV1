@@ -145,13 +145,15 @@ def panel_style(ax, eb, pF):
 
 
 def plot_fig4(paper, ours, out):
+    """The paper's curve for a given r2D and eps_b is drawn only where we have a VMC result."""
     print("\nFig. 4 (3+3):")
+    r2D_ours = {r2D for n, _, r2D in ours if n == 3}
     fig, axes = plt.subplots(3, 2, figsize=(9, 9), sharex=True, sharey=True)
     for (row, col), ax in np.ndenumerate(axes):
         eb = FIG4_EB[row][col]
         if eb == 0:      # noninteracting: C = 0 exactly; this panel holds the legend
             handles = [Line2D([], [], color=R2D_COLORS[r], lw=2 if r == -0.1 else 1.2,
-                              label=rf"$r_{{2D}}/l_r^2$ = {r:g}") for r in sorted(R2D_COLORS)]
+                              label=rf"$r_{{2D}}/l_r^2$ = {r:g}") for r in sorted(R2D_COLORS) if r in r2D_ours]
             handles += [Line2D([], [], color=C_REF, lw=1, ls="-.", label="BCS limit (paper)"),
                         Line2D([], [], color="0.3", lw=1.2, label="paper (lines)"),
                         Line2D([], [], color="0.3", marker="o", mfc="white", ls="", label="VMC, AGP (points)")]
@@ -162,14 +164,13 @@ def plot_fig4(paper, ours, out):
         xb, Cb = paper[4, eb, "BCS"]
         ax.plot(xb, 1e2*Cb, color=C_REF, lw=1, ls="-.")
         for r2D, color in R2D_COLORS.items():
-            if (4, eb, str(r2D)) in paper:
+            if (4, eb, str(r2D)) in paper and (3, eb, r2D) in ours:
                 xp, Cp = paper[4, eb, str(r2D)]
                 ax.plot(xp, 1e2*Cp, color=color, lw=2 if r2D == -0.1 else 1.2)
-                if (3, eb, r2D) in ours:
-                    x, C, dC = ours[3, eb, r2D]
-                    m = x*p_F(3) <= 5
-                    vmc_points(ax, x[m]*p_F(3), C[m], dC[m], color)
-                    compare(f"eps_b={eb} r2D={r2D:g}", x*p_F(3), C, dC, xp, Cp)
+                x, C, dC = ours[3, eb, r2D]
+                m = x*p_F(3) <= 5
+                vmc_points(ax, x[m]*p_F(3), C[m], dC[m], color)
+                compare(f"eps_b={eb} r2D={r2D:g}", x*p_F(3), C, dC, xp, Cp)
         panel_style(ax, eb, p_F(3))
     for ax in axes[:, 0]:
         ax.set_ylabel(r"$C^{(2)}(p)\,l_r^4$  [$\times 10^{-2}$]")
