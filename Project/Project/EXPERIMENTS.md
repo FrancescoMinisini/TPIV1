@@ -1,0 +1,148 @@
+# Experiment log: improving the wavefunction
+
+For the report, and for whoever (person or agent) continues this work. Add new entries at the
+end, with date, settings, numbers with error bars, and failures too.
+Units: hbar = m = omega_r = 1. C(p,-p) is quoted in units of 1e-2 l_r^4.
+
+## State before these experiments (2026-12-28)
+
+- **Estimator.** `MCCorrelationEstimator` has infinite variance; use `PairIntegratedEstimator`
+  (`correlations.py`). Checked on 1+1, eps_b=1.97, against a deterministic quadrature of the same
+  wavefunction (converged to 3e-9): rms error 0.0017, old estimator 0.0120. All 21 `corr_*` files in
+  `out/` were recomputed with the new one, without retraining.
+- **Comparison with Laird et al. (`papers/2023.pdf`), Figs. 4 and 5.** 1+1 agrees to 0.01-0.02.
+  2+2 and 3+3 differ by 0.04-0.14 rms, many times the error bars. For 3+3, C is too high at p=0, too low at
+  the paper's peak (p about 0.4 p_F), and too low near and above p_F.
+- **Current ansatz** (`AGPJastrow` in `core.py`): det[phi_up G phi_down^T] * Gaussian * exp(J), with G on
+  6 oscillator orbitals and J = sum over up-down pairs of 12 Gaussians of r_ij. J has no same-spin,
+  one-body or many-body term.
+- **Warning sign.** Local-energy variance at eps_b=1.97, r2D=-0.1: 0.006 (1+1), 4.8 (2+2), 31 (3+3). It is zero
+  for an exact eigenstate.
+
+## Experiment 1: generalising the Jastrow (started 2026-12-28)
+
+**Hypothesis.** The AGP matrix uses only smooth orbitals, so all short-range pairing sits in J, and exp(J)
+enhances *every* up-down pair. When one particle has two opposite-spin neighbours, the enhancements
+multiply. This should favour clusters too much and raise the variance.
+
+**Method.** The code is kept outside the repo on purpose for now. Each term below is added to the
+current ansatz with zero coefficients, starting from the saved r2D=-0.1 parameters, so every trial starts from the same
+wavefunction (checked: identical energy and variance). A control trains the unchanged ansatz equally long.
+`g_k(r) = exp(-r^2/(2 w_k^2))`; coefficients and widths are both trained.
+
+| Name | Term added | Extra parameters |
+|---|---|---|
+| ss | same-spin pairs: sum_{i<j} sum_k a_k g_k(r_ij), 6 widths from 0.2 to 2.5 | 12 |
+| ob | one-body: sum_i [sum_k b_k g_k(r_i) - q r_i^2], 5 widths from 0.5 to 3 | 11 |
+| com | up-down pair term that depends on the pair centre R_ij: sum c_kl g_k(r_ij) h_l(R_ij), 6 x 3 widths | 27 |
+| tb | three-body: sum_i sum_{j != j'} sum_kl c_kl g_k(r_ij) g_l(r_ij'), j and j' of opposite spin to i, 5 widths from 0.12 to 2 | 30 |
+| gem | not a Jastrow: A_ij += sum_k c_k g_k(r_ij) inside the determinant, 8 widths from 0.08 to 2 | 16 |
+
+**Optimiser.** SR (Cholesky), diag_shift 0.01, lr 0.02, natural gradient clipped to norm 1. Without the clipping,
+training all the terms at once diverged (2+2: E = 5.5 instead of 1.4; 3+3: NaN).
+
+### Results
+
+**1a. One term at a time** (eps_b=1.97, r2D=-0.1; 300 iterations of 10k samples, then 200k fresh samples). Lower E is
+better (variational bound). Errors are one standard error; one seed per trial.
+
+| Term | E 2+2 | var 2+2 | E 3+3 | var 3+3 |
+|---|---|---|---|---|
+| control | 1.432(7) | 5.9 | 4.150(16) | 33.6 |
+| ob | 1.378(6) | 5.7 | 4.075(17) | 31.9 |
+| com | 1.368(6) | 6.0 | 3.863(15) | 29.0 |
+| ss | 1.290(5) | 4.4 | 3.636(13) | 24.0 |
+| tb | 1.280(5) | 3.8 | 3.374(9) | 12.2 |
+| ss+ob+com+tb | 1.246(4) | 3.3 | 3.245(8) | 10.8 |
+| gem (determinant) | 1.326(6) | 7.2 | 3.278(9), still falling | 11.7 |
+
+- Longer training of the current ansatz gains nothing: the limit is the ansatz, not the optimisation.
+- The three-body term is the best single Jastrow term, as the hypothesis predicts. Same-spin is second.
+- The variance is still about 11 for 3+3, so the wavefunction is still far from exact.
+
+**1b. Combinations and C(p,-p)** (same system, warm-started from 1a, 150-400 more iterations). "J" is ss+ob+com+tb.
+rms is the difference from the paper's C(p,-p) in Fig. 5 over its momentum range.
+
+| Ansatz | E 2+2 | var | rms C | E 3+3 | var | rms C |
+|---|---|---|---|---|---|---|
+| saved AGP (production in `out/`) | 1.434(9) | 4.8 | 0.107 | 4.127(21) | 30.8 | 0.130 |
+| gem only | 1.319(5) | 4.5 | 0.077 | 3.261(8) | 9.4 | 0.194 |
+| J | 1.242(4) | 2.8 | 0.062 | 3.240(8) | 10.2 | 0.054 |
+| J+gem | 1.242(5) | 4.1 | 0.065 | 3.064(6) | 5.3 | 0.063 |
+
+- 3+3: J and gem fix partly different defects, and together gain another 0.18 in energy. 2+2: gem adds nothing to J.
+- Both J and J+gem fix the momentum tail above p_F. J+gem has the peak in the right place but too high (1.96 against 1.79);
+  J alone has almost no peak.
+- **Energy does not rank C(p,-p):** gem alone has a good energy and the worst correlations. Always check both.
+- 2+2 is still too high at p=0 (1.7 against 1.5).
+
+**1c. Paper energies, second seed, weaker coupling.** Each run: saved AGP -> J, 300 iterations -> J+gem, 400 iterations.
+Every row uses 200k fresh samples, including the saved AGP (hence small differences from `out/`).
+
+| System | saved AGP | J | J+gem | paper |
+|---|---|---|---|---|
+| 2+2, eps_b=2, r2D=-0.001 | 1.299(8) | 1.136(5) | 1.118(6) | 1.091 |
+| 3+3, eps_b=2, r2D=-0.001 | 3.585(20) | 2.949(10) | 2.788(10) | 2.675 |
+| 2+2, eps_b=0.79, r2D=-0.1 | 3.950(4) | 3.890(3) | 3.885(3) | not given |
+| 3+3, eps_b=0.79, r2D=-0.1 | 7.063(7) | 6.912(5) | 6.885(5) | not given |
+| 3+3, eps_b=1.97, r2D=-0.1, seed 2 | 4.188(16) | 3.251(8) | 3.068(6) | not given |
+
+- J+gem removes about 87% of the energy error against the paper, for both 2+2 and 3+3.
+- Energies repeat with the second seed (J 3.240 -> 3.251, J+gem 3.064 -> 3.068). Both seeds start from the same saved AGP
+  parameters, so they are not fully independent.
+- rms C(p,-p) error at eps_b=0.79: 3+3 0.075 -> 0.025, 2+2 0.048 -> 0.018.
+- **Correction to 1b:** the rms C error of 3+3 J+gem at eps_b=1.97 did NOT repeat: 0.063 with seed 1, 0.126 with seed 2
+  (saved AGP: 0.130). The tail above p_F is right in both; the low-p peak is too high (1.96 and 2.12 against 1.79).
+
+**1d. Larger-sample measurement of C** (3+3, eps_b=1.97, r2D=-0.1; 60k configurations, 13 momenta, so the rms is not
+exactly comparable with 1b and 1c). Paper: 1.66 at p=0, peak 1.79.
+
+| Ansatz | rms C error | C(p=0) | C at 0.4 p_F |
+|---|---|---|---|
+| saved AGP | 0.119 | 1.70(5) | 1.58(3) |
+| J, seed 1 | 0.084 | 1.61(8) | 1.57(6) |
+| J, seed 2 | 0.081 | 1.62(7) | 1.57(5) |
+| J+gem, seed 1 | 0.067 | 1.54(7) | 1.96(7) |
+| J+gem, seed 2 | 0.077 | 1.59(5) | 2.01(5) |
+
+- The 0.126 of seed 2 in 1c was largely measurement noise at low p, and so was the 0.054 of J in 1b: single rms values
+  from 20k configurations are not reliable at this coupling. Neighbouring momenta have correlated errors.
+- What is robust: both J and J+gem fix the tail above p_F. J has no low-p peak; J+gem has one, but about 10% too high.
+
+## Experiment 2: trainable orbitals (started 2026-12-28)
+
+**Question.** So far the 6 oscillator orbitals are fixed; only their mixing G is trained. (Trainable linear mixing of the
+same orbitals would be redundant with G.) Does making the orbital functions trainable help? Still one-particle orbitals, NOT backflow.
+**Method.** 3+3, eps_b=2, r2D=-0.001 (paper: 2.675), starting from the J+gem parameters of 1c, 300 iterations, same optimiser.
+All variants start at the identical wavefunction (checked).
+
+| Variant | Orbitals | Parameters |
+|---|---|---|
+| control | unchanged | 156 |
+| rad | phi_a(s_a r) [1 + sum_k c_ka g_k(r)]: own scale and radial shape for each orbital | 204 |
+| shells | 10 oscillator orbitals (extra_shells=2), 10x10 G | 220 |
+| nn | phi_a(r) + MLP_a(x,y), two tanh layers of 16, zero-initialised output | 572 |
+
+### Results
+
+| Variant | E 3+3 | var |
+|---|---|---|
+| control | 2.767(8) | 13.6 |
+| rad | 2.767(8) | 13.4 |
+| shells | 2.767(9) | 13.5 |
+| nn | 2.770(9) | 13.2 |
+
+- **Null result.** Trainable one-particle orbitals do not lower the energy; a gain above about 0.025 (two standard errors
+  of a difference) is unlikely within 300 iterations. Tested with one seed, one system, and only on top of J+gem, not on the bare AGP.
+- The control went from 2.788(10) to 2.767(8) with longer training: J+gem was not fully converged in 1c. About 90% of the
+  saved AGP's error against the paper is now removed; 0.092 remains.
+
+## Where things stand (2026-12-28)
+
+- Suggested ansatz to build on: J+gem. "J only" is the strict answer to "generalise the Jastrow".
+- The remaining 3+3 error is probably not in the one-particle orbitals. Untested candidates: many-body dependence inside the
+  determinant (backflow), several determinants, spin-dependent or four-body Jastrow terms.
+- Suggested next step: coordinate backflow x_i = r_i + sum_j eta(r_ij)(r_i - r_j), eta a sum of Gaussians, separate for
+  same and opposite spin; then neural orbital backflow, then FermiNet. Give each a control trained equally long, two seeds,
+  and check both E (against the paper at r2D=-0.001) and C(p,-p) with at least 60k configurations at eps_b near 2.
+- Open: J and J+gem are only run at eps_b = 0.79, 1.97 (r2D=-0.1) and 2 (r2D=-0.001). Nothing in `core.py` or `out/` has changed.
