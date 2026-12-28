@@ -1,0 +1,23 @@
+{
+  "warmstart": "/home/elena_gilardi/TPIV1/Project/Project/out/fig45_3+3_r2D-0.1",
+  "EB_values": [
+    1.59,
+    1.97
+  ],
+  "populations": [
+    3
+  ],
+  "n_iter": 2500,
+  "lr": 0.005,
+  "extra_shells": 1,
+  "n_chains": 1000,
+  "samples_per_chain": 30,
+  "production_per_chain": 100,
+  "seed": 423,
+  "max_chunk": 2000,
+  "ansatz": [
+    "agp"
+  ],
+  "target_acceptance": 0.5,
+  "r2D": -0.05
+}
