@@ -22,15 +22,18 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 
 from core import *
-from correlations import MCCorrelationEstimator
+from correlations import PairIntegratedEstimator
 from runs import find_run
 
 N_CHAINS, PER_CHAIN = 500, 200     # fresh sample for each model
+# Momentum space, for C(p, -p) and for the map: samples used (spread over all chains), integration
+# points per sample (see PairIntegratedEstimator), samples per GPU batch (lower it if memory runs out)
+N_CONFIGS, N_POINTS, BATCH = (20000, 10000), (512, 128), (200, 50)
 N_BLOCKS = 10                      # groups of chains, for error bars
 X = np.linspace(0, 2.4, 25)        # momenta for C(p, -p), units of p_F
 R = np.linspace(0, 1.6, 17)        # radial bin edges for C(r, r), units of r_TF
 G = np.linspace(-1.6, 1.6, 33)     # map grid, same units
-N_ANGLES = 8                       # directions averaged in C(p, -p)
+N_ANGLES = 4                       # directions averaged in C(p, -p), over half a turn: C(p, -p) = C(-p, p)
 P_FIXED = 1.0                      # pbar_down = (P_FIXED p_F, 0): on the Fermi surface
 R_FIXED = 0.5                      # rbar_down = (R_FIXED r_TF, 0)
 EPS = 0.25                         # position space: radius (l_r) of the disk around a fixed point
@@ -69,13 +72,13 @@ def load(path):
     return int(n_up), int(n_down), rf"{n_up}+{n_down}, $\epsilon_b$={EB}, {ansatz or 'agp'}", vs
 
 
-def momentum(est, x, pF):
-    """C(p, -p) averaged over directions, and the map C(p_up, pbar_down)."""
-    theta = 2*np.pi*np.arange(N_ANGLES)/N_ANGLES
+def momentum(est, est_map, x, pF, thin=(1, 1)):
+    """C(p, -p) averaged over directions, and the map C(p_up, pbar_down), from every thin-th step."""
+    theta = np.pi*np.arange(N_ANGLES)/N_ANGLES
     k = (pF*X[:, None, None]*np.stack((np.cos(theta), np.sin(theta)), -1)).reshape(-1, 2)
-    radial = np.diag(est.estimate(x, k, -k)["C"]).reshape(len(X), N_ANGLES).mean(1)
+    radial = est.estimate(x[:, ::thin[0]], k, -k)["C"].reshape(len(X), N_ANGLES).mean(1)
     grid = pF*np.stack(np.meshgrid(G, G), -1).reshape(-1, 2)
-    cmap = est.estimate(x, grid, [[P_FIXED*pF, 0.]])["C"][:, 0].reshape(len(G), len(G))
+    cmap = est_map.estimate(x[:, ::thin[1]], grid, [[P_FIXED*pF, 0.]])["C"].reshape(len(G), len(G))
     return radial, cmap
 
 
@@ -109,9 +112,11 @@ def position(r, n_up, rTF):
 
 def correlations(n_up, n_down, vs):
     pF = (8*n_up)**0.25    # = r_TF
-    est = MCCorrelationEstimator(vs.model, vs.variables, psi_ratio, n_up, n_down, batch_size=1024)
+    est, est_map = (PairIntegratedEstimator(vs.model, vs.variables, n_up, n_down, n_points=m, batch_size=b)
+                    for m, b in zip(N_POINTS, BATCH))
     x = np.asarray(vs.samples)    # (chains, samples, 2N)
-    blocks = [(*momentum(est, xb, pF), *position(xb.reshape(*xb.shape[:2], -1, 2), n_up, pF))
+    thin = [max(x.shape[0]*x.shape[1]//m, 1) for m in N_CONFIGS]    # steps between the samples used
+    blocks = [(*momentum(est, est_map, xb, pF, thin), *position(xb.reshape(*xb.shape[:2], -1, 2), n_up, pF))
               for xb in np.array_split(x, N_BLOCKS)]
     keys = ("C_p", "C_p_map", "C_rr", "C_r-r", "C_r_map")
     out = {}

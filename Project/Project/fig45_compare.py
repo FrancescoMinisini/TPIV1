@@ -20,7 +20,7 @@ from matplotlib.lines import Line2D
 from runs import OUT_DIR
 
 HERE = Path(__file__).resolve().parent
-PDF, PAPER_CSV = str(HERE/"2408.17015v2.pdf"), HERE/"fig45_paper.csv"
+PDF, PAPER_CSV = str(HERE/"papers/2023.pdf"), HERE/"fig45_paper.csv"
 
 # Axis calibration from the major tick marks, in PDF points (y grows downwards).
 # Fig. 4, page 13, 3 x 2 panels: p l_r = 0 and 5 at the first and last bottom tick of each column,
@@ -212,12 +212,17 @@ def plot_fig5(paper, ours, out):
     print(f"saved {out}")
 
 
-if __name__ == "__main__":
-    extract()
+def compare_all():
+    """Both figures, from fig45_paper.csv (see extract) and the corr_*.npz in out/."""
     paper = load_paper()
-    print(f"extracted {len(paper)} curves, {sum(v.shape[1] for v in paper.values())} points -> {PAPER_CSV}")
+    print(f"paper: {len(paper)} curves, {sum(v.shape[1] for v in paper.values())} points in {PAPER_CSV}")
     check(paper)
     ours = load_ours()
     print(f"VMC curves found: {sorted(ours)}")
     plot_fig4(paper, ours, OUT_DIR/"fig4_compare.png")
     plot_fig5(paper, ours, OUT_DIR/"fig5_compare.png")
+
+
+if __name__ == "__main__":
+    extract()
+    compare_all()

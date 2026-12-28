@@ -17,7 +17,7 @@ from matplotlib.lines import Line2D
 from runs import find_run
 
 HERE = Path(__file__).resolve().parent
-PDF, PAPER_CSV = str(HERE/"2408.17015v2.pdf"), HERE/"fig2b_paper.csv"
+PDF, PAPER_CSV = str(HERE/"papers/2023.pdf"), HERE/"fig2b_paper.csv"
 PDF_COLORS = {1: (0.5, 0.0, 0.5), 2: (0.2, 0.7, 0.5), 3: (0.1, 0.4, 1.0)}   # line colors in the PDF
 COLORS = {1: "#A040B0", 2: "#2E8B57", 3: "#4169E1"}                         # purple, green, blue (CVD-checked)
 

@@ -224,3 +224,107 @@ class MCCorrelationEstimator:
             "n_configurations": M,
             "n_draws": count,
         }
+
+
+class PairIntegratedEstimator:
+    """Same n_up(p), n_down(p), G(p,p') and C(p,p'), with bounded per-configuration estimates.
+
+    MCCorrelationEstimator weights each draw with Psi(new)/Psi(old). The second moment of
+    that ratio contains an integral of 1 over the old positions: its variance is infinite.
+    Here the old positions of the displaced particles are integrated out as well. With
+    X = (r, r', Y), Y the other N-2 particles of a sample of |Psi|^2,
+
+        G(p,p') = N_up N_down/(2 pi)^4 < |A(p,p';Y)|^2 / Z(Y) >_Y
+        A = int dr dr' exp(-i p.r - i p'.r') Psi(r,r',Y),   Z = int dr dr' |Psi(r,r',Y)|^2
+
+    and n_sigma(p) likewise with one particle integrated out. By Parseval |A|^2/Z integrates
+    to (2 pi)^4 over (p,p'), so no single configuration can dominate the average.
+
+    A and Z are importance-sampled with n_points positions, half from the trap (width 1),
+    half close to an opposite-spin particle, where the short-range pair peak sits.
+    |A|^2 omits the diagonal terms (unbiased); the O(1/n_points) bias of the ratio is
+    removed with a jackknife over N_GROUPS groups of points.
+    """
+
+    N_GROUPS = 8
+    WIDTHS = (0.1, 0.3)    # of the Gaussians around opposite-spin particles, units of l_r
+
+    def __init__(self, model, variables, n_up, n_down, n_points=512, batch_size=50, seed=123):
+        if min(n_up, n_down, batch_size) <= 0:
+            raise ValueError("Particle counts and batch size must be positive")
+        if n_points < 2*self.N_GROUPS or n_points % self.N_GROUPS:
+            raise ValueError(f"n_points must be a multiple of {self.N_GROUPS}, at least {2*self.N_GROUPS}")
+        self.model, self.variables = model, variables
+        self.n_up, self.n_down, self.N = n_up, n_down, n_up + n_down
+        self.n_points, self.batch_size = n_points, batch_size
+        self.key = jax.random.PRNGKey(seed)
+        self._batch = jax.jit(jax.vmap(self._one, in_axes=(0, 0, None, None)))
+
+    def _propose(self, key, centres):
+        """Points (M,2) and their pdf (M,); centres: (M,c,2), the opposite-spin particles."""
+        M, c, _ = centres.shape
+        k_c, k_w, k_z, k_b = jax.random.split(key, 4)
+        z = jax.random.normal(k_z, (M, 2), dtype=centres.dtype)
+        width = jnp.asarray(self.WIDTHS)[jax.random.randint(k_w, (M,), 0, len(self.WIDTHS))]
+        near = centres[jnp.arange(M), jax.random.randint(k_c, (M,), 0, c)] + width[:, None]*z
+        y = jnp.where(jax.random.bernoulli(k_b, 0.5, (M,))[:, None], near, z)
+        gauss = lambda r2, w: jnp.exp(-r2/(2*w*w))/(2*jnp.pi*w*w)
+        d2 = jnp.sum((y[:, None] - centres)**2, axis=-1)
+        pdf_near = jnp.mean(sum(gauss(d2, w) for w in self.WIDTHS)/len(self.WIDTHS), axis=-1)
+        return y, 0.5*gauss(jnp.sum(y*y, axis=-1), 1.) + 0.5*pdf_near
+
+    def _power(self, psi, q, angle):
+        """|int psi e^{-i angle}|^2 / int psi^2; psi, q: (M,), angle: (M,P); output (P,)."""
+        g, m = self.N_GROUPS, self.n_points//self.N_GROUPS
+        w = psi/q
+        # Real and imaginary parts separately, shape (2,g,P): much faster than complex exponentials.
+        S = jnp.stack([jnp.einsum("gm,gmp->gp", w.reshape(g, m), f(angle).reshape(g, m, -1))
+                       for f in (jnp.cos, jnp.sin)])
+        W = jnp.sum((w*w).reshape(g, m), axis=1)          # diagonal terms of |sum|^2
+        Z = jnp.sum((psi*w).reshape(g, m), axis=1)
+        ratio = lambda S, W, Z, n: (jnp.sum(S*S, axis=0) - W)/(n*(n - 1))/(Z/n)
+        full = ratio(S.sum(1), W.sum(), Z.sum(), g*m)
+        left_out = ratio(S.sum(1, keepdims=True) - S, (W.sum() - W)[:, None], (Z.sum() - Z)[:, None], (g - 1)*m)
+        return g*full - (g - 1)*left_out.mean(0)
+
+    def _one(self, key, x, p, p_prime):
+        """|A|^2/Z of one configuration x (2N,): up, down and up-down pair, each (P,)."""
+        i, j, M = 0, self.n_up, self.n_points    # one particle of each spin: exchange symmetry
+        k_up, k_pair, k_down = jax.random.split(key, 3)
+        r = jnp.broadcast_to(x.reshape(self.N, 2), (M, self.N, 2))
+        log0 = self.model.apply(self.variables, x, method=self.model.signed_logpsi)[1]
+
+        def psi(r):    # relative to |Psi(x)|, which cancels in |A|^2/Z
+            sign, log = self.model.apply(self.variables, r.reshape(M, -1), method=self.model.signed_logpsi)
+            return sign*jnp.exp(log - log0)
+
+        s, q_s = self._propose(k_up, r[:, self.n_up:])
+        r_up = r.at[:, i].set(s)
+        t, q_t = self._propose(k_pair, r_up[:, :self.n_up])
+        up = self._power(psi(r_up), q_s, s @ p.T)
+        pair = self._power(psi(r_up.at[:, j].set(t)), q_s*q_t, s @ p.T + t @ p_prime.T)
+        t, q_t = self._propose(k_down, r[:, :self.n_up])
+        down = self._power(psi(r.at[:, j].set(t)), q_t, t @ p_prime.T)
+        return up, jnp.broadcast_to(down, up.shape), pair    # down: (1,) for a fixed p'
+
+    def estimate(self, samples, momenta, momenta_prime):
+        """n_up(p), n_down(p'), G(p,p') and C(p,p') for PAIRS (p, p'), not for the outer product.
+
+        samples: (..., 2N); momenta: (P,2); momenta_prime: (P,2), or (1,2) for a fixed p'.
+        """
+        x = jnp.asarray(samples).reshape(-1, 2*self.N)
+        p = jnp.asarray(momenta, dtype=x.dtype)
+        p_prime = jnp.asarray(momenta_prime, dtype=x.dtype)
+        total = 0.
+        for start in range(0, len(x), self.batch_size):
+            batch = x[start:start + self.batch_size]
+            self.key, key = jax.random.split(self.key)
+            out = self._batch(jax.random.split(key, len(batch)), batch, p, p_prime)
+            total = total + np.stack([np.asarray(o).sum(0) for o in out])
+        if not np.all(np.isfinite(total)):
+            raise FloatingPointError("Nonfinite estimator: inspect the wavefunction and the samples")
+        up, down, pair = total/len(x)
+        n_up_p = self.n_up*up/(2*np.pi)**2
+        n_down_p = self.n_down*down/(2*np.pi)**2
+        G = self.n_up*self.n_down*pair/(2*np.pi)**4
+        return {"n_up": n_up_p, "n_down": n_down_p, "G": G, "C": G - n_up_p*n_down_p}
