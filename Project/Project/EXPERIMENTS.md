@@ -202,3 +202,19 @@ Each from the same AGP, 700 more iterations with identical settings, plain AGP i
 `agp_backflow` and `agp_neural_backflow` start exactly at "+ both", `agp_ferminet` within 1e-3 random coefficients of it, `ferminet` from its Jastrow
 and noninteracting orbitals. 1000 iterations each, "+ both" trained equally long as the control. Checked: antisymmetry, gradients
 against finite differences. Network: 2 message-passing layers of width 10 (width 16 took 7 s per iteration).
+
+| Ansatz | Parameters | Minutes for 1000 it. | E | var | rms C error | peak of C (paper: 1.80 at 0.8) |
+|---|---|---|---|---|---|---|
+| + both (control) | 156 | 9 | 3.060(6) | 5.2 | 0.067(22) | 1.95(5) |
+| + backflow | 174 | 11 | 2.984(4) | 2.4 | 0.023(20) | 1.82(5) |
+| + neural backflow | about 1550 | 58 | 3.028(5) | 3.8 | 0.073(23) | 1.93(4) |
+| AGP FermiNet | about 2100 | 75 | 2.954(3) | 1.5 | 0.056(24) | 1.72(5) |
+| FermiNet | about 2000 | 63 | 3.048(5) | 4.4 | 0.052(26) | 1.70(4) |
+
+- AGP FermiNet has the lowest energy and variance. Backflow, with only 18 more parameters than the control, is second, 0.030(5) higher.
+- Converged: control and backflow. NOT converged: the three networks, whose energies were still falling after 1000 iterations (FermiNet started at 5).
+  Their ranking is therefore provisional, and only one seed and one width (10) were run.
+- C(p,-p): backflow follows the paper within the errors at all p. AGP FermiNet and FermiNet are about 0.1 low below p=1.3, near 2 standard errors;
+  these points are correlated, so this is weak evidence of a real difference.
+- Correction to 4a: the excess of "+ both" at the peak is 0.16(5) here, not 0.3. Two measurements differ by more than their errors
+  suggest, so the quoted errors of C at low p may be too small. Use more configurations before claiming differences below 0.1.
