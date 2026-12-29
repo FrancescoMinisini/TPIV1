@@ -29,7 +29,7 @@ class BackflowAGP(AGPGeneralJastrow):
 
 class Network(nn.Module):
     """h_i, shape (..., particles, width): a function of r_i and, symmetrically, of all the other particles."""
-    width: int = 16
+    width: int = 10
     layers: int = 2
 
     @nn.compact

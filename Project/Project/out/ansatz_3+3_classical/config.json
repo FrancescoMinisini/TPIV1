@@ -1,0 +1,27 @@
+{
+  "warmstart": "/home/elena_gilardi/TPIV1/Project/Project/out/fig45_3+3_r2D-0.1",
+  "EB_values": [
+    1.97
+  ],
+  "populations": [
+    3
+  ],
+  "n_iter": 2700,
+  "lr": 0.02,
+  "extra_shells": 1,
+  "n_chains": 1000,
+  "samples_per_chain": 10,
+  "production_per_chain": 200,
+  "seed": 123,
+  "max_chunk": 2000,
+  "ansatz": [
+    "agp_jastrow_pair",
+    "agp",
+    "agp_jastrow",
+    "agp_pair"
+  ],
+  "target_acceptance": 0.5,
+  "r2D": -0.1,
+  "diag_shift": 0.01,
+  "max_norm": 1.0
+}

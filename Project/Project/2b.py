@@ -114,7 +114,7 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5, r2D=-0.001, diag_shift=0.1, max_norm=None):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5, r2D=-0.001, diag_shift=0.1, max_norm=None, discard_per_iteration=10):
     """Run one independent ground-state optimization per (N_up, EB, ansatz).
 
     n_iter is the total number of iterations: a warm start runs only the ones its
@@ -125,7 +125,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     The unrestricted full G is not an explicit total-Lz=0 projection.
     Without a model of their own in the source, the AGP extensions warm start from its plain AGP
     and the models of nqs.py from its agp_jastrow_pair.
-    diag_shift, max_norm: see optimize.
+    diag_shift, max_norm, discard_per_iteration: see optimize.
     r2D: effective range of the potential, -0.001 (~0) in Fig. 2 of the paper, -0.1 in Figs. 3-6.
 
     """
@@ -147,7 +147,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        production_per_chain=production_per_chain, seed=seed,
                        max_chunk=max_chunk, ansatz=ansatze,
                        target_acceptance=target_acceptance, r2D=r2D,
-                       diag_shift=diag_shift, max_norm=max_norm), f, indent=2)
+                       diag_shift=diag_shift, max_norm=max_norm,
+                       discard_per_iteration=discard_per_iteration), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
@@ -189,7 +190,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                     new = load_history()
                     if todo:
                         new = optimization_history(optimize(H, vs, n_iter=todo, lr=lr, diag_shift=diag_shift, max_norm=max_norm,
-                                                            target_acceptance=target_acceptance))
+                                                            target_acceptance=target_acceptance,
+                                                            discard_per_iteration=discard_per_iteration))
                     np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in flatten_dict(vs.parameters, sep="/").items()})
                     h = {k: np.concatenate([prev[k], new[k]]) for k in HISTORY}   # the whole history, warm start included
                     pr = production(vs, H, n, production_per_chain, max_chunk=max_chunk)   # fresh sample, no parameter updates
