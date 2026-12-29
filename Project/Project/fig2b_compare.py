@@ -1,10 +1,11 @@
 """Compare our VMC ground-state energies with Fig. 2(b) of Laird et al., arXiv:2408.17015v2.
 
-Run: python fig2b_compare.py [run]    run: a folder name in out/ or a path; default the newest run
+Run: python fig2b_compare.py [run ...]    run: a folder name in out/ or a path; default the newest run
+     Several runs share one plot, saved in the last one.
 
 The paper's curves are read from the vector paths in the PDF (no digitizing by eye):
   fig2b_paper.csv          paper data: n (= N_up = N_down), state (GS / 1ES), EB, energy
-  <run>/fig2b_compare.png  our VMC (<run>/fig2b_vmc.csv) on top of the paper's ground state,
+  <run>/fig2b_compare.png  our VMC (fig2b_vmc.csv of each run) on top of the paper's ground state,
                            plus the difference VMC - paper
 """
 import csv
@@ -58,15 +59,17 @@ def load_paper():
     return {k: np.array(sorted(v)).T for k, v in paper.items()}       # (n, state) -> (EB, E)
 
 
-def load_vmc(path):
-    """(ansatz, n) -> (EB, E, dE), sorted by EB. Runs older than the ansatz column were all AGP."""
+def load_vmc(paths):
+    """(ansatz, n) -> (EB, E, dE), sorted by EB, from one or more runs; a later run replaces an earlier
+    one where both have the same model. Runs older than the ansatz column were all AGP."""
     vmc = {}
-    with open(path) as f:
-        for r in csv.DictReader(f):
-            if r["source"] == "VMC":
-                vmc.setdefault((r.get("ansatz") or "agp", int(r["n_up"])), []).append(
-                    (float(r["EB"]), float(r["energy"]), float(r["error"])))
-    return {k: np.array(sorted(v)).T for k, v in vmc.items()}
+    for path in paths:
+        with open(path) as f:
+            for r in csv.DictReader(f):
+                if r["source"] == "VMC":
+                    vmc.setdefault((r.get("ansatz") or "agp", int(r["n_up"])), {})[float(r["EB"])] = (
+                        float(r["energy"]), float(r["error"]))
+    return {k: np.array([(eb, *v[eb]) for eb in sorted(v)]).T for k, v in vmc.items()}
 
 
 def check(paper):
@@ -80,7 +83,10 @@ def check(paper):
 
 
 ANSATZ_STYLE = {"agp": dict(marker="o", ls="-", open=True, name="AGP"),          # color = population,
-                "slater": dict(marker="s", ls="--", open=False, name="Slater")}  # marker/line = ansatz
+                "slater": dict(marker="s", ls="--", open=False, name="Slater"),  # marker/line = ansatz
+                "agp_jastrow": dict(marker="^", ls="-.", open=True, name="AGP + new Jastrow"),
+                "agp_pair": dict(marker="D", ls=":", open=True, name="AGP + short-range pairs"),
+                "agp_jastrow_pair": dict(marker="v", ls="-", open=False, name="AGP + both")}
 
 
 def plot(paper, vmc, out):
@@ -88,7 +94,7 @@ def plot(paper, vmc, out):
                                   gridspec_kw=dict(height_ratios=(2, 1)))
     ansatze = [a for a in ANSATZ_STYLE if any(k[0] == a for k in vmc)]   # those in this run
     n_series = 3*len(ansatze)
-    print(f"\n  {'':4s} {'ansatz':6s} {'EB':>4s} {'VMC':>16s} {'paper':>7s} {'VMC-paper':>10s}")
+    print(f"\n  {'':4s} {'ansatz':23s} {'EB':>4s} {'VMC':>16s} {'paper':>7s} {'VMC-paper':>10s}")
     for k, n in enumerate((1, 2, 3)):
         c = COLORS[n]
         eb, e = paper[n, "GS"]
@@ -103,15 +109,15 @@ def plot(paper, vmc, out):
             ax.errorbar(x, E, yerr=dE, fmt=st["marker"], color=c, ms=5, mfc=mfc, mew=1.5, capsize=2,
                         zorder=3 if st["open"] else 2)                # open markers stay visible on top
             diff = E - np.interp(x, eb, e)
-            shift = 0.012*(k*len(ansatze) + j - (n_series-1)/2)        # small x offset: no overlap
+            shift = min(0.012, 0.1/n_series)*(k*len(ansatze) + j - (n_series-1)/2)        # small x offset: no overlap
             axr.errorbar(x+shift, diff, yerr=dE, marker=st["marker"], ls=st["ls"], color=c,
                          ms=4, mfc=mfc, lw=1, capsize=2)
             for xi, Ei, dEi, di in zip(x, E, dE, diff):
-                print(f"  {n}+{n} {st['name']:6s} {xi:4.1f} {Ei:8.4f} ± {dEi:.4f} {Ei-di:7.3f} {di:+10.4f}")
+                print(f"  {n}+{n} {st['name']:23s} {xi:4.1f} {Ei:8.4f} ± {dEi:.4f} {Ei-di:7.3f} {di:+10.4f}")
     ansatz_handles = [Line2D([], [], color="0.3", marker=ANSATZ_STYLE[a]["marker"], mew=1.5,
                              mfc="white" if ANSATZ_STYLE[a]["open"] else "0.3", ls="",
                              label=f"VMC, {ANSATZ_STYLE[a]['name']}") for a in ansatze]
-    ax.set(ylabel=r"$E_{GS}/(\hbar\omega_r)$", xlim=(0, 2.05), ylim=(0, 11.2))
+    ax.set(ylabel=r"$E_{GS}/(\hbar\omega_r)$", xlim=(0, 2.08), ylim=(0, 11.2))
     ax.legend(handles=[Line2D([], [], color="0.3", lw=1.5, label="Laird et al. (paper, Fig. 2b)"),
                        *ansatz_handles], frameon=False, loc="upper right")
     axr.axhline(0, color="0.35", lw=0.8)
@@ -130,9 +136,9 @@ def plot(paper, vmc, out):
 
 
 if __name__ == "__main__":
-    run = find_run(sys.argv[1] if len(sys.argv) > 1 else None)
+    runs = [find_run(a) for a in sys.argv[1:]] or [find_run()]
     extract()
     paper = load_paper()
     print(f"extracted {sum(v.shape[1] for v in paper.values())} points -> {PAPER_CSV}")
     check(paper)
-    plot(paper, load_vmc(run/"fig2b_vmc.csv"), run/"fig2b_compare.png")
+    plot(paper, load_vmc([run/"fig2b_vmc.csv" for run in runs]), runs[-1]/"fig2b_compare.png")

@@ -204,6 +204,93 @@ class AGPJastrow(nn.Module):
         return self.signed_logpsi(x)[1]
 
 
+def gaussians(r2, log_widths):
+    """exp(-r²/2w²) for every width; shape (..., widths)."""
+    return jnp.exp(-r2[..., None] / (2 * jnp.exp(log_widths)**2))
+
+
+class AGPGeneralJastrow(AGPJastrow):
+    """AGPJastrow plus two optional extensions; with all new coefficients at 0 it is AGPJastrow.
+
+    general_jastrow: same-spin, one-body, centre-dependent pair and three-body terms in J.
+    short_range_pairs: Gaussians of |r_up - r_down| in the pairing matrix, so in the determinant.
+    """
+    general_jastrow: bool = True
+    short_range_pairs: bool = True
+
+    def setup(self):
+        super().setup()
+
+        def coefficients(name, *shape):
+            return self.param(name, lambda key: jnp.zeros(shape, dtype=jnp.float64))
+
+        def log_widths(name, smallest, largest, n):
+            return self.param(name, lambda key: jnp.log(jnp.geomspace(smallest, largest, n)))
+
+        if self.general_jastrow:
+            # Same spin
+            self.b = coefficients("B", 6)
+            self.log_widths_same = log_widths("log_widths_same", 0.2, 2.5, 6)
+            # One body
+            self.c = coefficients("C", 5)
+            self.q = coefficients("Q")
+            self.log_widths_one = log_widths("log_widths_one", 0.5, 3.0, 5)
+            # Opposite spin, depending on the centre of the pair
+            self.e = coefficients("E", 6, 3)
+            self.log_widths_pair = log_widths("log_widths_pair", 0.1, 2.0, 6)
+            self.log_widths_centre = log_widths("log_widths_centre", 0.6, 2.0, 3)
+            # Three body
+            self.f = coefficients("F", 5, 5)
+            self.log_widths_three = log_widths("log_widths_three", 0.12, 2.0, 5)
+
+        if self.short_range_pairs:
+            self.d = coefficients("D", 8)
+            self.log_widths_short = log_widths("log_widths_short", 0.08, 2.0, 8)
+
+    def pairing_matrix(self, up, down):
+        A = super().pairing_matrix(up, down)
+        if self.short_range_pairs:
+            r2 = jnp.sum((up[..., :, None, :] - down[..., None, :, :])**2, axis=-1)
+            short = gaussians(r2, self.log_widths_short) @ self.d
+            A = A.at[..., :self.n_up, :self.n_down].add(short)   # not the unpaired columns/rows
+        return A
+
+    def same_spin(self, s):
+        i, j = np.triu_indices(s.shape[-2], 1)
+        r2 = jnp.sum((s[..., i, :] - s[..., j, :])**2, axis=-1)
+        return jnp.sum(gaussians(r2, self.log_widths_same), axis=-2) @ self.b
+
+    def one_body(self, r):
+        r2 = jnp.sum(r**2, axis=-1)
+        return jnp.sum(gaussians(r2, self.log_widths_one), axis=-2) @ self.c - self.q * jnp.sum(r2, axis=-1)
+
+    def centre_pair(self, r2, up, down):
+        centre = (up[..., :, None, :] + down[..., None, :, :]) / 2
+        g = gaussians(r2, self.log_widths_pair)
+        h = gaussians(jnp.sum(centre**2, axis=-1), self.log_widths_centre)
+        return jnp.sum((g @ self.e) * h, axis=(-3, -2, -1))
+
+    def three_body(self, r2):
+        """sum_i sum_{j != j'} F_kl g_k(r_ij) g_l(r_ij'), with j, j' of opposite spin to i."""
+        F = (self.f + self.f.T) / 2
+        g = gaussians(r2, self.log_widths_three)
+        J = 0.
+        for axis in (-2, -3):            # i is an up particle, then a down particle
+            s = jnp.sum(g, axis=axis)
+            J = J + jnp.sum((s @ F) * s, axis=(-2, -1)) - jnp.sum((g @ F) * g, axis=(-3, -2, -1))   # minus j = j'
+        return J
+
+    def jastrow(self, r):
+        J = super().jastrow(r)
+        if self.general_jastrow:
+            up = r[..., :self.n_up, :]
+            down = r[..., self.n_up:, :]
+            r2 = opposite_spin_r2(r, self.n_up)
+            J = (J + self.same_spin(up) + self.same_spin(down) + self.one_body(r)
+                 + self.centre_pair(r2, up, down) + self.three_body(r2))
+        return J
+
+
 def potential(x, *, n_up, n_down, V0, R0, L=1):
     """Local potential on ONE flattened configuration, for NetKet."""
     r = x.reshape(n_up+n_down, 2)
@@ -220,7 +307,9 @@ def potential(x, *, n_up, n_down, V0, R0, L=1):
     return trap + jnp.sum(V1 + V2)
 
 
-ANSATZE = ("agp", "slater")   # build_system(ansatz=...): AGPJastrow or SlaterJastrow
+# build_system(ansatz=...): AGPJastrow, SlaterJastrow, or AGPGeneralJastrow with (general_jastrow, short_range_pairs)
+AGP_EXTENSIONS = {"agp_jastrow": (True, False), "agp_pair": (False, True), "agp_jastrow_pair": (True, True)}
+ANSATZE = ("agp", "slater", *AGP_EXTENSIONS)
 
 
 def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ansatz="agp", ):
@@ -245,6 +334,8 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
     # Variational ansatz
     if ansatz == "agp":
         model = AGPJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail )
+    elif ansatz in AGP_EXTENSIONS:
+        model = AGPGeneralJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail, *AGP_EXTENSIONS[ansatz] )
     else:
         model = SlaterJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff )
 
@@ -305,19 +396,23 @@ def shrink_sigma(target_acceptance=0.5, factor=0.9, sigma_min=1e-3):
     return callback
 
 def optimize(H, vs, n_iter=100, lr=0.02, diag_shift=0.1,
-             discard_per_iteration=10, target_acceptance=0.5):
+             discard_per_iteration=10, target_acceptance=0.5, max_norm=None):
     """NetKet VMC using stochastic reconfiguration (natural gradient).
 
     The Gaussian step shrinks while acceptance < target_acceptance (see shrink_sigma);
     vs keeps the final step, so a later production sample uses it too.
+    max_norm clips the norm of the natural gradient: the extended AGPs diverge without it at large lr.
     """
     # Warm up once with the initial discard configured in build_system.
     vs.sample()
     vs.n_discard_per_chain = discard_per_iteration
     # Molto piu conveniente risolvere the n_params x n_params linear system with a direct solver, instead of using the iterative conjugate gradient. The latter is more memory efficient, but slower and less stable for small systems.
     # Risulta essere per ora molto piu veloce
+    optimizer = optax.sgd(lr)
+    if max_norm is not None:
+        optimizer = optax.chain(optax.clip_by_global_norm(max_norm), optimizer)
     driver = nk.driver.VMC(
-        H, optax.sgd(lr), variational_state=vs,
+        H, optimizer, variational_state=vs,
         # preconditioner=nk.optimizer.SR(diag_shift=diag_shift))
         preconditioner=nk.optimizer.SR(solver=nk.optimizer.solver.cholesky, diag_shift=diag_shift))
 

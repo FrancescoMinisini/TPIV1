@@ -114,7 +114,7 @@ def plot_production(p, path, title, n):
     plt.close(fig)
 
 
-def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5, r2D=-0.001):
+def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_iter=300, lr=0.01, extra_shells=1, n_chains=64, samples_per_chain=100,production_per_chain=1000, seed=123, plot=False, max_chunk=2000, ansatz="agp", target_acceptance=0.5, r2D=-0.001, diag_shift=0.1, max_norm=None):
     """Run one independent ground-state optimization per (N_up, EB, ansatz).
 
     n_iter is the total number of iterations: a warm start runs only the ones its
@@ -123,6 +123,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     Each positive EB is calibrated once and reused for all populations.
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
+    The AGP extensions warm start from the source's plain AGP when it has no model of their own.
+    diag_shift, max_norm: see optimize.
     r2D: effective range of the potential, -0.001 (~0) in Fig. 2 of the paper, -0.1 in Figs. 3-6.
 
     """
@@ -143,7 +145,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                        samples_per_chain=samples_per_chain,
                        production_per_chain=production_per_chain, seed=seed,
                        max_chunk=max_chunk, ansatz=ansatze,
-                       target_acceptance=target_acceptance, r2D=r2D), f, indent=2)
+                       target_acceptance=target_acceptance, r2D=r2D,
+                       diag_shift=diag_shift, max_norm=max_norm), f, indent=2)
     base = run_dir/"fig2b_vmc"
     rows = []
     fields = ("n_up", "n_down", "EB", "D", "R0", "r2D", "energy", "error", "variance",
@@ -166,6 +169,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                         ckpt = warmstart/f"fig2b_vmc_params_{tag}.npz"
                         if not ckpt.exists() and ansatz == "agp":   # older runs: AGP only, no ansatz in the name
                             ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}.npz"
+                        if not ckpt.exists() and ansatz in AGP_EXTENSIONS:          # new coefficients start at 0
+                            ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}_agp.npz"
                         if ckpt.exists():
                             with np.load(ckpt) as saved:
                                 params = dict(saved)
@@ -180,7 +185,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                     H, V, vs = build_system(n_up=n, n_down=n, V0=p["V0"], R0=p["R0"], extra_shells=extra_shells, jastrow_sum_cutoff=12, pair_tail=0.001, n_chains=n_chains, samples_per_chain=samples_per_chain, sigma=sigma, sweep_size=20, discard=200, seed=seed+100*i+n, params_init=params, chunk_size=chunk_for(n_chains*samples_per_chain, max_chunk), ansatz=ansatz)
                     new = load_history()
                     if todo:
-                        new = optimization_history(optimize(H, vs, n_iter=todo, lr=lr, diag_shift=1e-1,
+                        new = optimization_history(optimize(H, vs, n_iter=todo, lr=lr, diag_shift=diag_shift, max_norm=max_norm,
                                                             target_acceptance=target_acceptance))
                     np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
                     h = {k: np.concatenate([prev[k], new[k]]) for k in HISTORY}   # the whole history, warm start included
@@ -212,7 +217,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     x = np.linspace(0, max(EB_values), 200)
     ax.plot(x, 2-x, ":", color="0.35", label="1+1 exact benchmark")
     for n, color in zip(populations, ["purple", "seagreen", "royalblue"]):
-        for ansatz, fmt in zip(ansatze, ["o-", "s--"]):
+        for ansatz, fmt in zip(ansatze, ["o-", "s--", "^-.", "D:", "v-"]):
             rr = [row for row in rows if row["n_up"] == n and row["ansatz"] == ansatz]
             ax.errorbar([row["EB"] for row in rr], [row["energy"] for row in rr],
                         yerr=[row["error"] for row in rr], fmt=fmt, color=color,
