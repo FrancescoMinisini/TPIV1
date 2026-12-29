@@ -207,9 +207,9 @@ against finite differences. Network: 2 message-passing layers of width 10 (width
 |---|---|---|---|---|---|---|
 | + both (control) | 156 | 9 | 3.060(6) | 5.2 | 0.067(22) | 1.95(5) |
 | + backflow | 174 | 11 | 2.984(4) | 2.4 | 0.023(20) | 1.82(5) |
-| + neural backflow | about 1550 | 58 | 3.028(5) | 3.8 | 0.073(23) | 1.93(4) |
-| AGP FermiNet | about 2100 | 75 | 2.954(3) | 1.5 | 0.056(24) | 1.72(5) |
-| FermiNet | about 2000 | 63 | 3.048(5) | 4.4 | 0.052(26) | 1.70(4) |
+| + neural backflow | 1546 | 58 | 3.028(5) | 3.8 | 0.073(23) | 1.93(4) |
+| AGP FermiNet | 1906 | 75 | 2.954(3) | 1.5 | 0.056(24) | 1.72(5) |
+| FermiNet | 1870 | 63 | 3.048(5) | 4.4 | 0.052(26) | 1.70(4) |
 
 - AGP FermiNet has the lowest energy and variance. Backflow, with only 18 more parameters than the control, is second, 0.030(5) higher.
 - Converged: control and backflow. NOT converged: the three networks, whose energies were still falling after 1000 iterations (FermiNet started at 5).
@@ -218,3 +218,6 @@ against finite differences. Network: 2 message-passing layers of width 10 (width
   these points are correlated, so this is weak evidence of a real difference.
 - Correction to 4a: the excess of "+ both" at the peak is 0.16(5) here, not 0.3. Two measurements differ by more than their errors
   suggest, so the quoted errors of C at low p may be too small. Use more configurations before claiming differences below 0.1.
+- Second seed of `agp_backflow` (`out/ansatz_3+3_backflow_seed2`, same start and settings): E 2.983(4), var 2.1, rms C error 0.026(14), peak 1.75(4).
+  Both seeds together (120k configurations): rms 0.013, peak 1.78(4) at p=0.66 (grid step 0.22), within 1.6 standard errors of the paper at every p up to 2.9.
+- Suggested ansatz for the sweep over particle numbers: `agp_backflow`. Best network: `agp_ferminet`, to be trained longer.

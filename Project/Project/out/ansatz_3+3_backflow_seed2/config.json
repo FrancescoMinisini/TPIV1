@@ -1,0 +1,25 @@
+{
+  "warmstart": "/home/elena_gilardi/TPIV1/Project/Project/out/ansatz_3+3_classical",
+  "EB_values": [
+    1.97
+  ],
+  "populations": [
+    3
+  ],
+  "n_iter": 3700,
+  "lr": 0.02,
+  "extra_shells": 1,
+  "n_chains": 2500,
+  "samples_per_chain": 4,
+  "production_per_chain": 80,
+  "seed": 654,
+  "max_chunk": 2000,
+  "ansatz": [
+    "agp_backflow"
+  ],
+  "target_acceptance": 0.5,
+  "r2D": -0.1,
+  "diag_shift": 0.01,
+  "max_norm": 1.0,
+  "discard_per_iteration": 2
+}
