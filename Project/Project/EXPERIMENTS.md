@@ -174,3 +174,31 @@ VMC - paper, statistical errors 0.003-0.03:
   value 10 at eps_b=0 for 3+3, so gaps of this size at small eps_b are not evidence against the ansatz.
 - Caveat: AGP and Slater had 2000 iterations with the older optimiser settings, the new ones 700 more. Part of the gain could be training;
   Experiment 1 (control trained equally long) and Experiment 4 separate the two.
+
+## Experiment 4: all ansaetze at one fixed point, C(p,-p) with errors (started 2026-12-29)
+
+**Point.** 3+3, eps_b=1.97, r2D=-0.1 (the red line of Fig. 4): the strongest binding, where the AGP is worst. Paper: C only, no energy.
+**Tool.** `python ansatz_compare.py RUN ...`: C(p,-p) from 60k fresh configurations per model, energies, VMC - paper with errors.
+
+### 4a. Classical (`out/ansatz_3+3_classical`)
+
+Each from the same AGP, 700 more iterations with identical settings, plain AGP included.
+
+| Ansatz | E | var | rms C error | peak of C (paper: 1.80 at p=0.8) |
+|---|---|---|---|---|
+| AGP | 4.166(16) | 33.4 | 0.124(11) | none, flat below p=1.3 |
+| + new Jastrow | 3.260(8) | 10.9 | 0.098(24) | none, flat below p=1.3 |
+| + short-range pairs | 3.266(9) | 10.3 | 0.155(30) | 2.12(6) at 0.7 |
+| + both | 3.065(6) | 5.9 | 0.112(30) | 2.09(7) at 0.9 |
+
+- Longer training does not help the plain AGP (4.127 before): the gain in Experiment 3 comes from the new terms.
+- The short-range pairs create the peak inside the Fermi sea; the Jastrow fixes the tail above p_F. With both, the shape is right,
+  but the peak is about 0.3 (4 standard errors) too high.
+- The rms does not rank these ansaetze: its error is as large as the differences, and the low-p points move together. Experiment 1 found
+  0.067-0.077 for "both" with other samples and parameters. The energy ranks them clearly.
+
+### 4b. Backflow and neural (`nqs.py`, `out/ansatz_3+3_nqs`)
+
+`agp_backflow` and `agp_neural_backflow` start exactly at "+ both", `agp_ferminet` within 1e-3 random coefficients of it, `ferminet` from its Jastrow
+and noninteracting orbitals. 1000 iterations each, "+ both" trained equally long as the control. Checked: antisymmetry, gradients
+against finite differences. Network: 2 message-passing layers of width 10 (width 16 took 7 s per iteration).
