@@ -1,0 +1,33 @@
+{
+  "warmstart": "/home/elena_gilardi/TPIV1/Project/Project/out/2026-12-22_001724",
+  "EB_values": [
+    0.1,
+    0.25,
+    0.5,
+    1.0,
+    1.5,
+    2.0
+  ],
+  "populations": [
+    1,
+    2,
+    3
+  ],
+  "n_iter": 2700,
+  "lr": 0.02,
+  "extra_shells": 1,
+  "n_chains": 1000,
+  "samples_per_chain": 10,
+  "production_per_chain": 200,
+  "seed": 123,
+  "max_chunk": 2000,
+  "ansatz": [
+    "agp_jastrow",
+    "agp_pair",
+    "agp_jastrow_pair"
+  ],
+  "target_acceptance": 0.5,
+  "r2D": -0.001,
+  "diag_shift": 0.01,
+  "max_norm": 1.0
+}

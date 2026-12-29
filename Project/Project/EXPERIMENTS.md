@@ -145,4 +145,32 @@ All variants start at the identical wavefunction (checked).
 - Suggested next step: coordinate backflow x_i = r_i + sum_j eta(r_ij)(r_i - r_j), eta a sum of Gaussians, separate for
   same and opposite spin; then neural orbital backflow, then FermiNet. Give each a control trained equally long, two seeds,
   and check both E (against the paper at r2D=-0.001) and C(p,-p) with at least 60k configurations at eps_b near 2.
-- Open: J and J+gem are only run at eps_b = 0.79, 1.97 (r2D=-0.1) and 2 (r2D=-0.001). Nothing in `core.py` or `out/` has changed.
+- Open: J and J+gem are only run at eps_b = 0.79, 1.97 (r2D=-0.1) and 2 (r2D=-0.001).
+
+## Experiment 3: Fig. 2b energies with the new terms, in core.py (2026-12-29)
+
+**Code.** `AGPGeneralJastrow` in `core.py`: `ansatz="agp_jastrow"` (J above), `"agp_pair"` (gem), `"agp_jastrow_pair"` (J+gem). It agrees
+with the experiment code to 5e-15. The scripts of Experiments 1-2 are outside the repo, in `/home/elena_gilardi/TPIV1_experiments`.
+**Run.** `out/fig2b_agp_extensions`: r2D=-0.001, from the AGP of `2026-12-22_001724`, 700 more iterations, lr 0.02, diag_shift 0.01,
+natural gradient clipped to norm 1. Plot: `python fig2b_compare.py 2026-12-22_001724 fig2b_agp_extensions`.
+
+VMC - paper, statistical errors 0.003-0.03:
+
+| | eps_b | Slater | AGP | + pairs | + Jastrow | + both |
+|---|---|---|---|---|---|---|
+| 2+2 | 0.5 | 0.170 | 0.042 | 0.045 | 0.011 | -0.002 |
+| 2+2 | 1.0 | 0.391 | 0.103 | 0.081 | 0.039 | 0.038 |
+| 2+2 | 1.5 | 0.571 | 0.153 | 0.102 | 0.044 | 0.027 |
+| 2+2 | 2.0 | 0.740 | 0.202 | 0.098 | 0.040 | 0.036 |
+| 3+3 | 0.5 | 0.107 | 0.073 | 0.062 | 0.045 | 0.023 |
+| 3+3 | 1.0 | 0.411 | 0.332 | 0.216 | 0.149 | 0.084 |
+| 3+3 | 1.5 | 0.787 | 0.552 | 0.296 | 0.208 | 0.105 |
+| 3+3 | 2.0 | 1.216 | 0.845 | 0.291 | 0.243 | 0.088 |
+
+- Both terms together are the best classical ansatz. At eps_b=2 they remove 82% (2+2) and 90% (3+3) of the AGP's error.
+- 1+1 stays at the exact 2 - eps_b (largest deviation 2.9 standard errors, eps_b=1, out of 18), but with a larger variance than the plain AGP
+  (2.7 against 0.2 at eps_b=2): the new terms are not needed there and add optimisation noise.
+- At eps_b=0.1 every ansatz, Slater included, lies 0.024-0.033 above the curve read from the paper. That curve itself is 0.06 below the exact
+  value 10 at eps_b=0 for 3+3, so gaps of this size at small eps_b are not evidence against the ansatz.
+- Caveat: AGP and Slater had 2000 iterations with the older optimiser settings, the new ones 700 more. Part of the gain could be training;
+  Experiment 1 (control trained equally long) and Experiment 4 separate the two.
