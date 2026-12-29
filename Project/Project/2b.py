@@ -123,7 +123,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
     Each positive EB is calibrated once and reused for all populations.
     For final results repeat with more shells/samples and independent seeds.
     The unrestricted full G is not an explicit total-Lz=0 projection.
-    The AGP extensions warm start from the source's plain AGP when it has no model of their own.
+    Without a model of their own in the source, the AGP extensions warm start from its plain AGP
+    and the models of nqs.py from its agp_jastrow_pair.
     diag_shift, max_norm: see optimize.
     r2D: effective range of the potential, -0.001 (~0) in Fig. 2 of the paper, -0.1 in Figs. 3-6.
 
@@ -171,6 +172,8 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                             ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}.npz"
                         if not ckpt.exists() and ansatz in AGP_EXTENSIONS:          # new coefficients start at 0
                             ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}_agp.npz"
+                        if not ckpt.exists() and ansatz in NQS:
+                            ckpt = warmstart/f"fig2b_vmc_params_{n}+{n}_EB{EB:g}_agp_jastrow_pair.npz"
                         if ckpt.exists():
                             with np.load(ckpt) as saved:
                                 params = dict(saved)
@@ -187,7 +190,7 @@ def sweep(EB_values, populations=(1, 2, 3), *, run_name=None, warmstart=None, n_
                     if todo:
                         new = optimization_history(optimize(H, vs, n_iter=todo, lr=lr, diag_shift=diag_shift, max_norm=max_norm,
                                                             target_acceptance=target_acceptance))
-                    np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in vs.parameters.items()})
+                    np.savez(f"{base}_params_{tag}.npz", **{k: np.asarray(v) for k, v in flatten_dict(vs.parameters, sep="/").items()})
                     h = {k: np.concatenate([prev[k], new[k]]) for k in HISTORY}   # the whole history, warm start included
                     pr = production(vs, H, n, production_per_chain, max_chunk=max_chunk)   # fresh sample, no parameter updates
                     E, err, variance = pr["energy"], pr["error"], pr["variance"]

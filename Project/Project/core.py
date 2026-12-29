@@ -20,6 +20,7 @@ from flax import linen as nn
 import netket as nk
 import optax
 import math
+from flax.traverse_util import flatten_dict, unflatten_dict
 
 
 def occupied_orbitals(n):
@@ -162,9 +163,11 @@ class AGPJastrow(nn.Module):
     )
 )
 
+    def orbitals(self, up, down):
+        return orbital_matrix(up, self.labels), orbital_matrix(down, self.labels)
+
     def pairing_matrix(self, up, down):
-        phi_up = orbital_matrix(up, self.labels)
-        phi_down = orbital_matrix(down, self.labels)
+        phi_up, phi_down = self.orbitals(up, down)
 
         A = phi_up @ self.G @ jnp.swapaxes(phi_down, -1, -2)
 
@@ -309,7 +312,9 @@ def potential(x, *, n_up, n_down, V0, R0, L=1):
 
 # build_system(ansatz=...): AGPJastrow, SlaterJastrow, or AGPGeneralJastrow with (general_jastrow, short_range_pairs)
 AGP_EXTENSIONS = {"agp_jastrow": (True, False), "agp_pair": (False, True), "agp_jastrow_pair": (True, True)}
-ANSATZE = ("agp", "slater", *AGP_EXTENSIONS)
+# Defined in nqs.py: all of them contain the general Jastrow, so they start from a saved agp_jastrow_pair
+NQS = ("agp_backflow", "agp_neural_backflow", "agp_ferminet", "ferminet")
+ANSATZE = ("agp", "slater", *AGP_EXTENSIONS, *NQS)
 
 
 def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_cutoff=8, pair_tail=0.05, n_chains=100, samples_per_chain=50, sigma=0.3, sweep_size=10, discard=200, seed=1, params_init=None, chunk_size=None, ansatz="agp", ):
@@ -336,6 +341,9 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
         model = AGPJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail )
     elif ansatz in AGP_EXTENSIONS:
         model = AGPGeneralJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail, *AGP_EXTENSIONS[ansatz] )
+    elif ansatz in NQS:
+        from nqs import MODELS      # nqs.py imports this file
+        model = MODELS[ansatz]( n_up, n_down, extra_shells, jastrow_sum_cutoff, pair_tail )
     else:
         model = SlaterJastrow( n_up, n_down, extra_shells, jastrow_sum_cutoff )
 
@@ -347,7 +355,7 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
 
     # Override selected initial parameters
     if params_init is not None:
-        params = dict(vs.parameters)
+        params = flatten_dict(vs.parameters, sep="/")     # the networks of nqs.py have nested parameters
         for name, value in params_init.items():
             if name not in params:
                 raise ValueError(f"Unknown parameter: {name}")
@@ -364,7 +372,7 @@ def build_system( n_up=2, n_down=2, V0=0.0, R0=0.1, extra_shells=1, jastrow_sum_
             params[name] = value
 
         # Preserve the original PyTree structure
-        vs.parameters = type(vs.parameters)(params)
+        vs.parameters = unflatten_dict(params, sep="/")
 
     return H, V, vs
 
