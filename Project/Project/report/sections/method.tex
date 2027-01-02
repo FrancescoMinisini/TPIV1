@@ -17,6 +17,10 @@ Configurations are drawn with the Metropolis algorithm~\cite{Metropolis1953}, wi
 chains. With a fixed step of $0.3$, only 12--20\% of the moves were accepted for $4+4$ to $6+6$ particles. We now start at $0.3$ and reduce the step by
 10\% after each iteration whose acceptance falls below one half.
 
+The correlations $\Ctwo$ were still sampled with the fixed step of $0.3$. The acceptance is then only 13\% for $3+3$ and 3\% for $6+6$ particles, and successive samples are correlated over up to about 40 recorded
+samples. We compared this step with the smaller one of the optimization: the mean cloud size and the mean number of close pairs agree within errors. The slow sampling therefore
+enlarges the errors of $\Ctwo$, which we obtain from independent chains, but we see no sign of a bias.
+
 \paragraph{Optimization.}
 The parameters are optimized with stochastic reconfiguration~\cite{Sorella1998,BeccaSorella2017}: the energy gradient $g$ is preconditioned with the
 covariance matrix $S$ of the logarithmic derivatives of $\Psi_\theta$,

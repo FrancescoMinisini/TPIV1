@@ -30,6 +30,8 @@ ANSATZ = {
     "agp_jastrow_pair": ("AGP + both", "#f2a600", "v"),
     "agp_backflow": ("AGP + both + backflow", "#6a4ce2", "P"),
     "agp_ferminet": ("AGP-FermiNet", "#008a17", "X"),
+    "agp_neural_backflow": ("AGP + both + neural backflow", "#f47230", "^"),
+    "ferminet": ("FermiNet", "0.45", "s"),
 }
 
 
@@ -116,6 +118,36 @@ def fig_ansatz():
     save(fig, "ansatz_correlator.pdf")
 
 
+def fig_optimization():
+    """Training of 3+3 at eps_b = 1.97, r2D = -0.1: (a), (b) every stage up to backflow; (c) the last stage of five wave functions."""
+    def history(name):
+        return np.genfromtxt(OUT/"ansatz_3+3_nqs"/f"fig2b_vmc_opt_3+3_EB1.97_{name}.csv", delimiter=",", names=True)
+    fig, ax = plt.subplots(3, 1, figsize=(COLUMN, 5.6), height_ratios=(3, 3, 4), layout="constrained")
+    h = history("agp_backflow")
+    stages = (("agp", 0, 2000), ("agp_jastrow_pair", 2000, 2700), ("agp_backflow", 2700, 3700))
+    for a, key in ((ax[0], "energy"), (ax[1], "variance")):
+        for name, i, j in stages:
+            a.plot(h["iteration"][i:j], h[key][i:j], color=ANSATZ[name][1], lw=.7)
+            if i:
+                a.axvline(i, color="0.6", lw=.6, ls=":")
+        a.set(xlim=(0, 3700), xlabel="iteration")
+    for (name, i, j), y in zip(stages, (4.7, 4.7, 4.7)):
+        ax[0].text((i + j)/2, y, ANSATZ[name][0].replace("AGP + both + ", "+ ").replace("AGP + both", "+ both"), ha="center", color=ANSATZ[name][1], fontsize=7)
+    ax[0].set(ylabel=r"$E/\hbar\omega_r$", ylim=(2.7, 5.1))
+    ax[1].set(ylabel=r"$\sigma^2$", yscale="log", ylim=(1.3, 200))
+    width = 50                                          # running mean, iterations
+    for name in ("agp_jastrow_pair", "agp_neural_backflow", "ferminet", "agp_backflow", "agp_ferminet"):
+        E = history(name)["energy"][2700:]
+        label, color, _ = ANSATZ[name]
+        ax[2].plot(np.arange(len(E) - width + 1) + width/2, np.convolve(E, np.ones(width)/width, "valid"), color=color, label=label)
+    ax[2].set(xlabel="iteration of the last stage", ylabel=r"$E/\hbar\omega_r$", xlim=(0, 1000), ylim=(2.93, 3.6))
+    ax[2].legend(loc="upper right", fontsize=6.5)
+    for a, t in zip(ax, "abc"):
+        a.set_title(f"({t})", loc="left", fontsize=8)
+    save(fig, "optimization.pdf")
+
+
 if __name__ == "__main__":
     fig_energies()
     fig_ansatz()
+    fig_optimization()

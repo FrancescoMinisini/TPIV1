@@ -183,6 +183,54 @@ Errors at neighbouring momenta are correlated.}
 \label{fig:ansatz}
 \end{figure}
 
+\subsection{Convergence of the optimization}
+\label{sec:convergence}
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{optimization}
+\caption{Optimization of $3+3$ fermions at $\eb=1.97$, $\rtwo=-0.1$. (a)~Energy and (b)~variance of $\EL$ at every iteration, through the three stages that lead to the final wave function. Dotted
+lines mark where new terms are added. The first iterations of (a) are off the scale. (c)~Energy in the last stage for five wave functions, as a running mean over 50 iterations.}
+\label{fig:optimization}
+\end{figure}
+
+A lower energy means a better wave function only if both optimizations have converged. Figure~\ref{fig:optimization} shows typical optimization curves.
+
+\paragraph{Plateaus.}
+Each stage falls quickly and then reaches a plateau. The AGP settles at about 4.17 within 300 iterations and stays there for the remaining 1700. When the Jastrow terms and the short-range pairs are added,
+the energy drops by 1.0 within 100 iterations. Backflow lowers it by a further 0.08. A plateau therefore shows the limit of a wave function, not of the optimizer, and only new terms
+lead below it.
+
+\paragraph{Variance.}
+The variance follows the same steps, from about 32 to 6 and then to 2, as expected if each stage comes closer to an eigenstate. It is also more sensitive than the energy: in the backflow stage it still decreases slowly
+when the energy no longer changes visibly. The isolated spikes come from rare configurations with an extreme local energy. They leave no visible trace in the energy.
+
+\paragraph{When to stop.}
+To decide whether a run has converged, we fit a straight line to its last 500 iterations. Table~\ref{tab:slopes} gives the slopes. The control and backflow have converged within errors. The three networks have
+not: the energy of AGP-FermiNet still falls by 0.09 per 1000 iterations, which is three times its advantage over backflow. Their energies in Table~\ref{tab:ansatz} are therefore upper
+limits of what these networks can reach. FermiNet starts higher because it keeps only the Jastrow factor of the previous stage.
+
+\begin{table}
+\caption{Change of the energy per 1000 iterations, from a linear fit to the last 500 iterations, at $\eb=1.97$, $\rtwo=-0.1$.}
+\label{tab:slopes}
+\begin{ruledtabular}
+\begin{tabular}{lc@{\qquad}lc}
+\multicolumn{2}{c}{$3+3$, last stage} & \multicolumn{2}{c}{Final wave function}\\
+\colrule
+AGP + both & $-0.008(7)$ & $2+2$ & $-0.011(4)$\\
+\quad + backflow & $-0.001(5)$ & $3+3$ & $-0.007(6)$\\
+\quad + neural backflow & $-0.044(6)$ & $4+4$ & $-0.002(5)$\\
+AGP-FermiNet & $-0.089(12)$ & $5+5$ & $+0.003(8)$\\
+FermiNet & $-0.196(18)$ & $6+6$ & $+0.002(13)$\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+The final wave function has also converged for $3+3$ to $6+6$. The exception is $2+2$, where a small decrease remains.
+
+\paragraph{Agreement between chains.}
+During the optimization each chain contributes only 4 to 30 samples per iteration. The usual comparison of chains, $\hat R$, is then biased upwards and reaches 1.13 even for converged runs. We therefore judge it only in the
+final samples, where it is at most 1.013 for all sizes.
+
 \subsection{Choice and trade-offs}
 \label{sec:choice}
 
@@ -195,7 +243,7 @@ but it is too high. The general Jastrow factor gives the same energy and a bette
 A second run with a different seed gives 2.983(4). The correlators of the two runs deviate from the reference by at most 2.4 standard errors, and their average by at most 1.3.
 
 \emph{The best energy comes from a network.} AGP-FermiNet is lower by a further 0.030(5), at seven times the cost. FermiNet without the geminal is worse by 0.094(6), in line with Ref.~\cite{Lou2024}. The
-networks were still improving after 1000 iterations and were run with one seed and one width, so this ranking is provisional.
+networks had not converged (Sec.~\ref{sec:convergence}) and were run with one seed and one width, so this ranking is provisional.
 
 For larger systems we chose the AGP with both extensions and backflow. It is not the best in energy, but it is converged, reproducible and cheap enough for $6+6$, and it reproduces the
 correlator.
