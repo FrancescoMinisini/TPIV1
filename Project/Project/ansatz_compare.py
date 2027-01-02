@@ -34,17 +34,17 @@ STYLE = {   # label, color, marker
 }
 
 
-def measure_C(path):
-    """C(p, -p) of a saved model in each group of chains: (N_BLOCKS, momenta)."""
+def measure_C(path, n=N, per_chain=PER_CHAIN):
+    """C(p, -p) of a saved n+n model in each group of chains: (N_BLOCKS, momenta), at the momenta cp.X p_F."""
     out = path.with_name(path.name.replace("fig2b_vmc_params_", "Cp_"))
     if out.exists():
         with np.load(out) as c:
             return c["blocks"]
-    cp.N_CHAINS, cp.PER_CHAIN = N_CHAINS, PER_CHAIN
+    cp.N_CHAINS, cp.PER_CHAIN = N_CHAINS, per_chain
     vs = cp.load(path)[-1]
-    est = PairIntegratedEstimator(vs.model, vs.variables, N, N, n_points=512, batch_size=100)
+    est = PairIntegratedEstimator(vs.model, vs.variables, n, n, n_points=512, batch_size=100)
     theta = np.pi*np.arange(cp.N_ANGLES)/cp.N_ANGLES
-    k = (p_F(N)*cp.X[:, None, None]*np.stack((np.cos(theta), np.sin(theta)), -1)).reshape(-1, 2)
+    k = (p_F(n)*cp.X[:, None, None]*np.stack((np.cos(theta), np.sin(theta)), -1)).reshape(-1, 2)
     blocks = np.array([est.estimate(x, k, -k)["C"].reshape(len(cp.X), cp.N_ANGLES).mean(1)
                        for x in np.array_split(np.asarray(vs.samples), N_BLOCKS)])
     np.savez(out, p_over_pF=cp.X, blocks=blocks)
