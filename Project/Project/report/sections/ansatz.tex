@@ -1,0 +1,204 @@
+\section{Design of the wave function}
+\label{sec:ansatz}
+
+We started from a standard form and extended it only where data showed a defect. Three criteria guided each decision: the energy, which is bounded from below; the
+variance $\sigma^2$; and $\Ctwo(p)$ against Ref.~\cite{Laird2024}. The last is necessary because a lower energy does not guarantee better correlations, as shown below.
+
+\subsection{Starting point: determinants and pairs}
+\label{sec:agp}
+
+\begin{figure*}
+\includegraphics[width=\textwidth]{energies}
+\caption{Ground-state energies at $\rtwo=-0.001$. (a)~AGP with general Jastrow factor and short-range pairs (``both'') against Ref.~\cite{Laird2024}. (b),(c)~Difference from
+the reference for five wave functions. Statistical errors are mostly smaller than the symbols.}
+\label{fig:energies}
+\end{figure*}
+
+All wave functions have the form
+\begin{equation}
+\Psi(\R)=e^{J(\R)}\,e^{-\sum_i r_i^2/2}\,\mathcal{D}(\R),
+\label{eq:form}
+\end{equation}
+with a symmetric Jastrow factor and an antisymmetric part $\mathcal{D}$. In the first version
+\begin{equation}
+J=\sum_{i\in\up,\,j\in\dn}\sum_{k=1}^{12}a_k\,g_k(r_{ij}),\qquad g_k(r)=e^{-r^2/2w_k^2},
+\label{eq:jastrow}
+\end{equation}
+with trainable amplitudes $a_k$ and widths $w_k$, which start between 0.05 and 2.5. Gaussians resolve both the range of the interaction and the trap.
+
+For $\mathcal{D}$ we compared two choices, both built from the polynomial parts of the oscillator orbitals,
+\begin{equation}
+\phi_a(\rv)=h_{n_x}(x)\,h_{n_y}(y),\qquad h_n(x)=\frac{H_n(x)}{\sqrt{2^n n!\sqrt{\pi}}},
+\label{eq:orbitals}
+\end{equation}
+where $H_n$ are Hermite polynomials and $a=(n_x,n_y)$ runs over the occupied shells plus one further shell. The Gaussian part of the orbitals is the second factor in Eq.~(\ref{eq:form}).
+
+The Slater wave function has one determinant per spin,
+\begin{equation}
+\mathcal{D}=\prod_{\sigma=\up,\dn}\det\left[\sum_a\phi_a(\rv^\sigma_i)\,c^\sigma_{an}\right]_{i,n=1,\dots,N_\sigma},
+\label{eq:slater}
+\end{equation}
+with trained coefficients $c^\sigma_{an}$. The antisymmetrized geminal power (AGP)~\cite{Casula2003} is a single determinant of a pairing function,
+\begin{equation}
+\mathcal{D}=\det\left[\varphi(\rv^\up_i,\rv^\dn_j)\right],\quad
+\varphi(\rv,\rv')=\sum_{ab}\phi_a(\rv)\,G_{ab}\,\phi_b(\rv'),
+\label{eq:agp}
+\end{equation}
+the number-conserving form of the BCS state, with a trained matrix $G$.
+The AGP contains the Slater state as a special case, when $G$ has rank $N_\up$.
+
+How much the AGP improves depends on the shell structure (Fig.~\ref{fig:energies}). At $\eb=2$ it removes 73\% of the Slater error for the open shell $2+2$, but only 31\% for the
+closed shell $3+3$, as expected from Sec.~\ref{sec:shells}. For $3+3$ the remaining error is large, 0.85, and the variance has grown from 1.3 at $\eb=0.1$ to 74.
+
+\subsection{What is missing?}
+\label{sec:missing}
+
+Training longer did not help. For $3+3$ at $\eb=1.97$, $\rtwo=-0.1$, the energy was 4.127(21) before and 4.166(16) after 700 further iterations.
+The limit is the form of the wave function.
+
+Our hypothesis was the following. The orbitals in Eq.~(\ref{eq:agp}) are smooth on the scale of $r_0$, so all short-range pairing must come from the Jastrow factor. But $e^J$
+enhances \emph{every} close pair of opposite spins. A particle with two such neighbours receives the product of two enhancements, and clusters are
+favoured too much.
+
+To test this we added candidate terms one at a time. Each starts with zero amplitude, so that every run begins from the same wave function, next to
+a control run without new terms. 
+With $g_k$ consistant with \ref{eq:jastrow}.
+Four of them extend the Jastrow factor:
+\begin{align}
+J_1&=\sum_i\Bigl[\sum_{k=1}^{5}b_k\,g_k(r_i)-q\,r_i^2\Bigr],
+\label{eq:j1}\\
+J_c&=\sum_{i\in\up,\,j\in\dn}\sum_{k=1}^{6}\sum_{l=1}^{3}e_{kl}\,g_k(r_{ij})\,g_l(R_{ij}),
+\label{eq:jc}\\
+J_s&=\sum_{\sigma}\sum_{i<j\in\sigma}\sum_{k=1}^{6}s_k\,g_k(r_{ij}),
+\label{eq:js}\\
+J_3&=\sum_i\sum_{j\neq j'}\sum_{k,l=1}^{5}F_{kl}\,g_k(r_{ij})\,g_l(r_{ij'}).
+\label{eq:j3}
+\end{align}
+$J_1$ is a one-body term. $J_c$ lets the correlation of an opposite-spin pair depend on the distance $R_{ij}=|\rv_i+\rv_j|/2$ of its centre from the trap centre. $J_s$ correlates
+equal spins. $J_3$ is a three-body term, in which $j$ and $j'$ both have spin opposite to $i$, and $F$ is symmetric.
+
+The fifth candidate acts inside the determinant. It adds short-range pairs to the pairing function of Eq.~(\ref{eq:agp}),
+\begin{equation}
+\varphi(\rv,\rv')\to\varphi(\rv,\rv')+\sum_{k=1}^{8}d_k\,g_k(|\rv-\rv'|).
+\label{eq:pairs}
+\end{equation}
+Here a particle can be close to one partner at a time without favouring a second.
+
+Each term has its own set of trainable widths. Together the four Jastrow terms have 80 parameters, and the short-range pairs 16.
+
+\begin{table}
+\caption{Effect of single terms at $\eb=1.97$, $\rtwo=-0.1$, after 300 iterations from the same starting point. One run each.}
+\label{tab:terms}
+\begin{ruledtabular}
+\begin{tabular}{lcccc}
+ & \multicolumn{2}{c}{$2+2$} & \multicolumn{2}{c}{$3+3$}\\
+Added term & $E$ & $\sigma^2$ & $E$ & $\sigma^2$\\
+\colrule
+none (control) & 1.432(7) & 5.9 & 4.150(16) & 33.6\\
+one-body, $J_1$ & 1.378(6) & 5.7 & 4.075(17) & 31.9\\
+centre-dep.\ pairs, $J_c$ & 1.368(6) & 6.0 & 3.863(15) & 29.0\\
+same-spin pairs, $J_s$ & 1.290(5) & 4.4 & 3.636(13) & 24.0\\
+three-body, $J_3$ & 1.280(5) & 3.8 & 3.374(9) & 12.2\\
+all four above & 1.246(4) & 3.3 & 3.245(8) & 10.8\\
+pairs, Eq.~(\ref{eq:pairs}) & 1.326(6) & 7.2 & 3.278(9) & 11.7\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+Table~\ref{tab:terms} supports the hypothesis. For $3+3$ the largest gains come from the three-body term and the short-range pairs, the two terms that act on clusters. We kept all
+four Jastrow terms, $J\to J+J_1+J_c+J_s+J_3$ (``general Jastrow''), and the short-range pairs (``pairs''). Together (``both'') they remove 82\% ($2+2$) and 90\% ($3+3$) of the AGP error at $\eb=2$, $\rtwo=-0.001$.
+
+One extension did not help. We tried trainable radial shapes of the orbitals, one further shell, and a small neural network added to each orbital. All changed the energy of $3+3$ at $\eb=2$ by less
+than 0.01, with errors of 0.01. One-particle functions are not the bottleneck. What remains must depend on the other particles.
+
+\subsection{Backflow and neural networks}
+\label{sec:backflow}
+
+Backflow~\cite{FeynmanCohen1956,Schmidt1981,Kwon1998} makes the orbitals depend on the other particles through shifted coordinates,
+\begin{gather}
+\rv_i\to\rv_i+\sum_{j\neq i}\eta_{\sigma_i\sigma_j}(r_{ij})\,(\rv_i-\rv_j),
+\label{eq:backflow}\\
+\eta_{\sigma\sigma'}(r)=\sum_{k=1}^{6}\eta^{\sigma\sigma'}_k\,g_k(r).
+\label{eq:eta}
+\end{gather}
+Unlike a Jastrow factor, this changes the nodes of $\Psi$. There is one set of coefficients $\eta_k$ for equal spins and one for opposite spins, with common widths. This adds only
+18 parameters. The shifted coordinates enter the orbitals $\phi_a$ only.
+
+As a more general alternative we tested three neural networks. All use the same features $h_i$, a vector of length 10 for each particle that depends on all the others. It is built in two
+message-passing layers,
+\begin{align}
+h_i&\leftarrow h_i+\tanh\bigl(W[h_i,\mu_i^{=},\mu_i^{\neq}]+b\bigr),
+\label{eq:layer}\\
+\mu_i^{s}&=\operatorname*{mean}_{j\in s}\,\tanh\bigl(W_s[h_j,e_{ij}]+b_s\bigr),
+\label{eq:message}
+\end{align}
+starting from $h_i=\tanh(W_0\rv_i/2+b_0)$. The messages $\mu^{=}_i$ and $\mu^{\neq}_i$ average over the particles with spin equal and opposite to $i$. The pair features
+$e_{ij}$ are $(\rv_i-\rv_j)\,e^{-r_{ij}^2/8}$ and four Gaussians of $r_{ij}$. Every layer has its own weights.
+
+The three wave functions differ in how $h_i$ enters. Neural backflow shifts the AGP orbitals,
+\begin{equation}
+\phi_a(\rv_i)\to\tilde\phi_a(i)=\phi_a(\rv_i)+\sum_m h_{im}\,w_{ma}.
+\label{eq:neural_backflow}
+\end{equation}
+FermiNet~\cite{Pfau2020} has no pairing function, but a sum of four products of determinants,
+\begin{equation}
+\mathcal{D}=\sum_{n=1}^{4}\prod_{\sigma}\det\Bigl[\sum_a\phi_a(\rv_i^\sigma)\,M^{n\sigma}_{ab}+\sum_m h_{im}\,w^{n\sigma}_{mb}\Bigr].
+\label{eq:ferminet}
+\end{equation}
+AGP-FermiNet lets the network enter the pairing function as well,
+\begin{equation}
+\mathcal{D}=\sum_{n=1}^{4}\det\Bigl[\tilde\varphi_{ij}+\sum_{l=0}^{8}g_l(r_{ij})\sum_{m}P^{n}_{lm}h_{im}h_{jm}\Bigr],
+\label{eq:agp_ferminet}
+\end{equation}
+where $g_0=1$ and $\tilde\varphi$ is the pairing function of Eq.~(\ref{eq:pairs}) with the orbitals of Eq.~(\ref{eq:neural_backflow}). This follows Ref.~\cite{Lou2024}, where FermiNet described a
+superfluid poorly unless it was combined with a geminal. All three keep the general Jastrow factor.
+
+\begin{table*}
+\caption{Wave functions for $3+3$ fermions at $\eb=1.97$, $\rtwo=-0.1$. $N_p$ is the number of parameters. $\Delta C$ is the rms deviation of $\Ctwo(p)$ from Ref.~\cite{Laird2024}
+and $C_{\max}$ its maximum on our momentum grid, both in units of $10^{-2}l_r^4$; the reference maximum is 1.80. Times are for 1000 iterations on a GTX 1650 Ti. Upper part: 700 iterations from the same AGP. Lower part:
+1000 iterations from ``AGP + both'', which is itself continued as a control; FermiNet takes only the Jastrow factor from it. The three networks were not converged.}
+\label{tab:ansatz}
+\begin{ruledtabular}
+\begin{tabular}{lcccccc}
+Wave function & $N_p$ & time (min) & $E$ & $\sigma^2$ & $\Delta C$ & $C_{\max}$\\
+\colrule
+AGP & 60 & & 4.166(16) & 33.4 & 0.124(11) & no maximum at $p>0$\\
+AGP + pairs & 76 & & 3.266(9) & 10.3 & 0.155(30) & 2.12(6)\\
+AGP + general Jastrow & 140 & & 3.260(8) & 10.9 & 0.098(24) & no maximum at $p>0$\\
+AGP + both & 156 & & 3.065(6) & 5.9 & 0.112(30) & 2.09(7)\\
+\colrule
+AGP + both (control) & 156 & 9 & 3.060(6) & 5.2 & 0.067(22) & 1.95(5)\\
+\quad + backflow & 174 & 11 & 2.984(4) & 2.4 & 0.023(20) & 1.82(5)\\
+\quad + neural backflow & 1546 & 58 & 3.028(5) & 3.8 & 0.073(23) & 1.93(4)\\
+AGP-FermiNet & 1906 & 75 & 2.954(3) & 1.5 & 0.056(24) & 1.72(5)\\
+FermiNet & 1818 & 63 & 3.048(5) & 4.4 & 0.052(26) & 1.70(4)\\
+\end{tabular}
+\end{ruledtabular}
+\end{table*}
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{ansatz_correlator}
+\caption{Correlator of $3+3$ fermions at $\eb=1.97$, $\rtwo=-0.1$ for four wave functions, compared with Ref.~\cite{Laird2024} (gray). Lower panel: difference from the reference.
+Errors at neighbouring momenta are correlated.}
+\label{fig:ansatz}
+\end{figure}
+
+\subsection{Choice and trade-offs}
+\label{sec:choice}
+
+Table~\ref{tab:ansatz} and Fig.~\ref{fig:ansatz} compare all wave functions at one point, the strongest binding at which Ref.~\cite{Laird2024} gives correlations.
+
+\emph{Energy and correlations can disagree.} Adding short-range pairs to the AGP lowers the energy by 0.90 but does not improve the correlator: a maximum appears,
+but it is too high. The general Jastrow factor gives the same energy and a better tail, but no maximum. Selecting by energy alone would have hidden this.
+
+\emph{Backflow gives the most per parameter.} With 18 parameters and about 20\% more time it lowers the energy by 0.076(7) and halves the variance.
+A second run with a different seed gives 2.983(4). The correlators of the two runs deviate from the reference by at most 2.4 standard errors, and their average by at most 1.3.
+
+\emph{The best energy comes from a network.} AGP-FermiNet is lower by a further 0.030(5), at seven times the cost. FermiNet without the geminal is worse by 0.094(6), in line with Ref.~\cite{Lou2024}. The
+networks were still improving after 1000 iterations and were run with one seed and one width, so this ranking is provisional.
+
+For larger systems we chose the AGP with both extensions and backflow. It is not the best in energy, but it is converged, reproducible and cheap enough for $6+6$, and it reproduces the
+correlator.
+
+One caution remains. We selected this wave function partly because it agrees with Ref.~\cite{Laird2024} at this point, so the agreement here is not an independent test. The independent tests are
+the other particle numbers and couplings of Sec.~\ref{sec:results}.

@@ -1,0 +1,34 @@
+\section{Introduction}
+\label{sec:introduction}
+
+Two fermions on top of a filled Fermi sea form a bound state for arbitrarily weak attraction~\cite{Cooper1956}.
+The argument relies on the sea. Pauli blocking removes the states at low momentum, so pairs form from states close to the Fermi surface.
+It is not obvious what remains of this picture when the ``sea'' consists of a few particles.
+
+Experiments with ultracold $^6$Li atoms can address this question. Ground states with a chosen number of atoms are prepared in a quasi-two-dimensional harmonic trap, and
+single atoms are detected together with their spin. Spectroscopy of 6 and 12 atoms has revealed a few-body precursor of the transition from a normal gas to a
+superfluid~\cite{Bayha2020}, predicted earlier in Ref.~\cite{Bjerlin2016}. Imaging in momentum space has shown how atoms pair: for $6+6$ atoms, the correlations between
+opposite spins and opposite momenta are largest at the Fermi momentum~\cite{Holten2022}. More recently, pair correlations were also measured in real space,
+for different particle numbers and for closed and open shells~\cite{Brandstetter2026}.
+
+On the theory side, Laird \textit{et al.}~\cite{Laird2024} computed the same momentum correlations for up to $3+3$ particles. Here the picture is different: the correlations are
+largest well \emph{below} the Fermi momentum. The authors suggest that a Fermi sea, in the sense of effective Pauli blocking, emerges between 6 and 12
+particles. To confirm this, they call for calculations with $4+4$, $5+5$ and $6+6$ particles.
+
+These sizes are out of reach of their method. It expands the wave function in explicitly correlated Gaussians, which is almost exact, but every basis function must be antisymmetrized by summing over
+permutations. Their number, $N_\up!\,N_\dn!$, grows from 36 for $3+3$ to more than $5\times10^5$ for $6+6$ particles.
+
+Variational Monte Carlo (VMC)~\cite{McMillan1965,Foulkes2001} avoids this sum. Antisymmetry is imposed by determinants, at a cost that grows only polynomially with the particle number. The
+price is a bias: the result is only as good as the trial wave function. This leads to the two questions behind this work:
+\begin{itemize}
+\item Which wave function is good enough, and how do we know?
+\item How can momentum correlations be measured reliably from Monte Carlo samples?
+\end{itemize}
+
+We answer the second question first. The direct estimator of the momentum correlations has infinite variance, and we replace it with one in which the positions of the observed pair are integrated out.
+For the first question, we start from a standard paired wave function and extend it step by step, from additional Jastrow terms to backflow and neural networks. Each step is
+decided by comparing energies and correlations with the results of Ref.~\cite{Laird2024}. We then use the selected wave function for up to $6+6$ particles, to follow how the maximum of the correlations
+moves between the sizes reached by theory and by experiment.
+
+Section~\ref{sec:model} defines the model and Sec.~\ref{sec:method} the method, including the estimator. Section~\ref{sec:ansatz} describes the design of the wave function.
+Section~\ref{sec:results} compares our results with Ref.~\cite{Laird2024} and with experiment, and extends them to larger systems.

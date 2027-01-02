@@ -1,0 +1,38 @@
+% Build: tectonic main.tex     Figures: python make_figures.py, python estimator_figure.py     Plan: ROADMAP.md
+\documentclass[aps,pra,twocolumn,superscriptaddress,nofootinbib,floatfix]{revtex4-2}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb,bm,graphicx,booktabs}
+\graphicspath{{figures/}}
+\usepackage[dvipsnames]{xcolor}
+\usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
+
+% Notation
+\newcommand{\up}{\uparrow}
+\newcommand{\dn}{\downarrow}
+\newcommand{\eb}{\epsilon_b}                  % two-body binding energy in the trap
+\newcommand{\rtwo}{r_{\mathrm{2D}}}           % effective range
+\newcommand{\atwo}{a_{\mathrm{2D}}}           % scattering length
+\newcommand{\EL}{E_{\mathrm{L}}}              % local energy
+\newcommand{\rv}{\mathbf{r}}
+\newcommand{\vp}{\mathbf{p}}
+\newcommand{\vs}{\mathbf{s}}
+\newcommand{\vt}{\mathbf{t}}
+\newcommand{\R}{\mathbf{R}}                   % all particle coordinates
+\newcommand{\Y}{\mathbf{Y}}                   % all coordinates but one pair
+\newcommand{\Ctwo}{C^{(2)}}
+\newcommand{\expval}[1]{\left\langle #1 \right\rangle}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}   % delete before submission
+
+\begin{document}
+\title{\todo{Title}}
+\author{\todo{Authors}}
+\maketitle
+
+\input{sections/introduction}
+\input{sections/system}
+\input{sections/method}
+\input{sections/ansatz}
+
+\bibliography{references}
+\end{document}

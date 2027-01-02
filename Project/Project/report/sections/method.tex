@@ -1,0 +1,106 @@
+\section{Method}
+\label{sec:method}
+
+\subsection{Variational Monte Carlo}
+\label{sec:vmc}
+
+For a real trial function $\Psi_\theta(\R)$, $\R=(\rv_1,\dots,\rv_N)$, the energy is an average over the density $|\Psi_\theta|^2$~\cite{Foulkes2001},
+\begin{equation}
+E(\theta)=\expval{\EL}_{|\Psi_\theta|^2}\ge E_0,\qquad \EL(\R)=\frac{H\Psi_\theta(\R)}{\Psi_\theta(\R)} .
+\label{eq:energy}
+\end{equation}
+For an exact eigenstate $\EL$ is constant. Its variance $\sigma^2$ therefore measures the quality of $\Psi_\theta$ even where no reference energy exists,
+and we use it throughout.
+
+\paragraph{Sampling.}
+Configurations are drawn with the Metropolis algorithm~\cite{Metropolis1953}, with Gaussian moves of all particles and 1000--2500 independent
+chains. With a fixed step of $0.3$, only 12--20\% of the moves were accepted for $4+4$ to $6+6$ particles. We now start at $0.3$ and reduce the step by
+10\% after each iteration whose acceptance falls below one half.
+
+\paragraph{Optimization.}
+The parameters are optimized with stochastic reconfiguration~\cite{Sorella1998,BeccaSorella2017}: the energy gradient $g$ is preconditioned with the
+covariance matrix $S$ of the logarithmic derivatives of $\Psi_\theta$,
+\begin{equation}
+\theta\to\theta-\alpha\,(S+\lambda)^{-1}g ,
+\label{eq:sr}
+\end{equation}
+with step size $\alpha$ and a small shift $\lambda$.
+With at most about 2000 parameters the linear system can be solved directly. Two measures keep the optimization stable for the extended wave functions of
+Sec.~\ref{sec:ansatz}. The update is limited to unit norm; without this, optimizing all terms together diverged. And each wave function starts from a simpler one that is already
+trained, with its new terms at or close to zero.
+
+All final numbers come from new samples at fixed parameters. The implementation uses NetKet~\cite{NetKet3} and JAX~\cite{JAX2018}, in double precision.
+
+\subsection{Estimating the momentum correlations}
+\label{sec:correlator}
+
+Energies and densities are simple averages over the sampled positions. Momentum correlations are not, because they are off-diagonal in position. Measuring them reliably turned out to be
+the main technical difficulty of this work.
+
+\paragraph{Direct estimator.}
+Let $\rv$ and $\rv'$ be the positions of one particle of each spin and $\Y$ those of the other $N-2$.
+Writing the expectation value as an average over $|\Psi|^2$ gives
+\begin{multline}
+\expval{n_\up(\vp)n_\dn(\vp')}=\frac{N_\up N_\dn}{(2\pi)^4}
+\Bigl\langle\int\!d\vs\,d\vt\;e^{-i\vp\cdot(\vs-\rv)-i\vp'\cdot(\vt-\rv')}\\
+\times\frac{\Psi(\vs,\vt,\Y)}{\Psi(\rv,\rv',\Y)}\Bigr\rangle_{|\Psi|^2},
+\label{eq:direct}
+\end{multline}
+where the new positions $\vs,\vt$ can be sampled with any density $q(\vs,\vt)$. This was our first approach.
+Its mean is correct, but its second moment is
+\begin{equation}
+\begin{split}
+&\int\!d\Y\,d\rv\,d\rv'\,|\Psi(\rv,\rv',\Y)|^2\int\!d\vs\,d\vt\,\frac{1}{q(\vs,\vt)}\,\frac{\Psi(\vs,\vt,\Y)^2}{\Psi(\rv,\rv',\Y)^2}\\
+&\quad=\int\!d\rv\,d\rv'\;\times\int\!d\Y\,d\vs\,d\vt\,\frac{\Psi(\vs,\vt,\Y)^2}{q(\vs,\vt)}=\infty ,
+\end{split}
+\label{eq:infinite_variance}
+\end{equation}
+up to normalization. The density of the old positions cancels, and what is left is the area of the plane. Rare configurations
+where $\Psi$ is small carry enormous weights. No choice of $q$ helps, because $q$ does not act on the old positions.
+
+In practice this is easy to miss. Individual runs look reasonable, but the error bars computed from them are unreliable.
+
+\paragraph{Pair-integrated estimator.}
+The remedy is to integrate the old positions out as well. With
+\begin{align}
+A(\vp,\vp';\Y)&=\int\!d\rv\,d\rv'\,e^{-i\vp\cdot\rv-i\vp'\cdot\rv'}\,\Psi(\rv,\rv',\Y),\\
+Z(\Y)&=\int\!d\rv\,d\rv'\,|\Psi(\rv,\rv',\Y)|^2,
+\end{align}
+one finds
+\begin{equation}
+\expval{n_\up(\vp)n_\dn(\vp')}=\frac{N_\up N_\dn}{(2\pi)^4}\expval{\frac{|A(\vp,\vp';\Y)|^2}{Z(\Y)}}_{\Y}.
+\label{eq:pair_integrated}
+\end{equation}
+By Parseval's theorem $|A|^2/Z$ integrates to $(2\pi)^4$ over both momenta for every $\Y$, so no single configuration can dominate the average.
+The one-body densities are treated in the same way, with one particle integrated out.
+
+\paragraph{Inner integrals.}
+The price is an integral over $\rv,\rv'$ for each sampled $\Y$, which we compute with 512 points. Half are drawn from a Gaussian of the size of the trap. The other half are drawn close to
+a particle of opposite spin, with widths 0.1 and 0.3, because $\Psi$ has a narrow maximum there.
+
+Two sources of bias must be removed. In $|A|^2$ we leave out the diagonal terms of the double sum over points. The ratio $|A|^2/Z$ has a bias inversely proportional to the number of points,
+whose leading order is removed with a jackknife over 8 groups.
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{estimator}
+\caption{The two estimators for $1+1$ particles at $\eb=1.97$, $\rtwo=-0.1$, against quadrature of the same wave function.
+(a)~Eight independent runs of each, with $1.6\times10^6$ evaluations of $\Psi$ per run. (b)~Rms error against the number of evaluations: single runs (thin) and all runs together (thick).}
+\label{fig:estimator}
+\end{figure}
+
+\paragraph{Validation.}
+For $1+1$ particles the correlator of the \emph{same} trial function can be obtained by deterministic quadrature. Figure~\ref{fig:estimator} compares both estimators with it at equal cost.
+After $1.6\times10^6$ evaluations of $\Psi$ the rms error is 0.023 for the direct estimator and 0.006 for the pair-integrated one, in units of $10^{-2}l_r^4$, where the
+maximum of $\Ctwo$ is 1.3.
+
+This test has a limit. For $1+1$ particles there is no $\Y$, so only the one-body densities test the average over configurations. For more particles we rely on the comparison
+with Ref.~\cite{Laird2024}.
+
+\subsection{Error bars}
+\label{sec:errors}
+
+Energy errors are standard errors over chains. Errors of $\Ctwo$ are computed from 20 groups of independent chains.
+
+Values of $\Ctwo$ at different $p$ come from the same configurations and are correlated, so a smooth deviation over several neighbouring points counts as one deviation. The
+errors are largest at low $p$. Two measurements of the same type of wave function, trained for different lengths, gave maxima that differ by 0.14, with a combined error of 0.09.
+We therefore draw no conclusions from differences below $0.1\times10^{-2}l_r^4$ there.

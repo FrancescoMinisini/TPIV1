@@ -1,0 +1,99 @@
+\section{Model}
+\label{sec:model}
+
+\subsection{Hamiltonian}
+\label{sec:hamiltonian}
+
+We consider $N=N_\up+N_\dn$ fermions of mass $m$ with $N_\up=N_\dn$ in an isotropic two-dimensional harmonic trap of frequency $\omega_r$.
+We use units $\hbar=m=\omega_r=1$, so lengths are in units of $l_r=\sqrt{\hbar/m\omega_r}$. The Hamiltonian is
+\begin{equation}
+H=\sum_{i=1}^{N}\left(-\frac{\nabla_i^2}{2}+\frac{r_i^2}{2}\right)+\sum_{i\in\up}\sum_{j\in\dn}V(|\rv_i-\rv_j|).
+\label{eq:hamiltonian}
+\end{equation}
+
+Following Ref.~\cite{Laird2024}, particles of opposite spin interact through
+\begin{equation}
+V(r)=V_0\left[e^{-r^2/2r_0^2}-r\,e^{-r^2/8r_0^2}\right],\qquad V_0<0,
+\label{eq:potential}
+\end{equation}
+an attractive well surrounded by a weak repulsive barrier. Two parameters are needed because atoms in a layer of finite thickness scatter at low energy according
+to two numbers, a scattering length $\atwo$ and an effective range $\rtwo$. A layer of thickness $l_z$ corresponds to $\rtwo=-l_z^2\ln 2$. For the trap
+of Ref.~\cite{Holten2022} this gives $\rtwo\approx-0.1$~\cite{Laird2024}.
+
+\subsection{Calibration of the interaction}
+\label{sec:calibration}
+
+We measure the interaction strength by the binding energy $\eb$ of two particles in the trap~\cite{Laird2024},
+\begin{equation}
+E_{1+1}=2-\eb .
+\label{eq:eb}
+\end{equation}
+This is not the binding energy in free space, which is smaller.
+
+For every pair $(\eb,\rtwo)$ we determine $(V_0,r_0)$ from the two-body problem. The centre of mass contributes an energy 1, so the lowest eigenvalue of the relative
+motion must be $1-\eb$. For fixed $r_0$ we solve the radial equation on a grid with 100 points per $r_0$ and find $V_0$ by root finding. We then
+integrate the free-space $s$-wave equation outwards, extract the phase shift, and obtain $\atwo$ and $\rtwo$ from
+\begin{equation}
+\cot\delta(k)=\frac{2}{\pi}\left[\gamma+\ln\frac{k\atwo}{2}\right]+\frac{k^2\rtwo}{\pi}+O(k^4).
+\label{eq:effective_range}
+\end{equation}
+An outer root search in $r_0$ fixes $\rtwo$. Halving the grid spacing changes $\eb$ by less than $10^{-4}$.
+
+Table~\ref{tab:calibration} lists the results. We use $\rtwo=-0.001$, effectively zero, where Ref.~\cite{Laird2024} gives ground-state energies, and $\rtwo=-0.1$, where
+it gives correlations. The well is always much narrower than the trap. This separation of scales makes the sampling and the choice of the wave function demanding.
+
+\begin{table}
+\caption{Calibrated parameters of the potential, Eq.~(\ref{eq:potential}), and the resulting scattering length.}
+\label{tab:calibration}
+\begin{ruledtabular}
+\begin{tabular}{ccccc}
+$\rtwo$ & $\eb$ & $V_0$ & $r_0$ & $\atwo$\\
+\colrule
+$-0.1$   & 0.40 & $-99.4$  & 0.0590 & 11.5\\
+         & 0.79 & $-102.9$ & 0.0696 & 2.94\\
+         & 1.20 & $-100.1$ & 0.0780 & 1.70\\
+         & 1.59 & $-95.3$  & 0.0859 & 1.25\\
+         & 1.97 & $-88.8$  & 0.0948 & 1.01\\
+\colrule
+$-0.001$ & 0.10 & $-226.2$ & 0.0199 & $2.2\times10^{4}$\\
+         & 0.25 & $-326.4$ & 0.0226 & 52.7\\
+         & 0.50 & $-376.8$ & 0.0251 & 6.58\\
+         & 1.00 & $-399.9$ & 0.0279 & 2.12\\
+         & 1.50 & $-402.4$ & 0.0298 & 1.37\\
+         & 2.00 & $-399.7$ & 0.0313 & 1.06\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+\subsection{Open and closed shells}
+\label{sec:shells}
+
+Without interactions the single-particle levels are $n+1$ with degeneracy $n+1$, $n=0,1,2,\dots$ The ground states of $1+1$, $3+3$ and $6+6$ particles are closed shells.
+Those of $2+2$, $4+4$ and $5+5$ have a partially filled shell.
+
+This matters for pairing. In an open shell, pairs can use empty states of the same energy. In a closed shell, they must be excited across the gap $\hbar\omega_r$, which
+suppresses pairing at weak attraction~\cite{Bayha2020}. A trend with particle number has to be separated from this alternation.
+
+\subsection{Momentum correlations}
+\label{sec:observables}
+
+The central observable is the connected correlation between opposite spins~\cite{Holten2022,Laird2024},
+\begin{equation}
+\Ctwo(\vp,\vp')=\expval{n_\up(\vp)\,n_\dn(\vp')}-\expval{n_\up(\vp)}\expval{n_\dn(\vp')},
+\label{eq:c2}
+\end{equation}
+with $\int d\vp\,\expval{n_\sigma(\vp)}=N_\sigma$. It vanishes if the two spins are independent. Cooper pairs have opposite momenta, so we
+evaluate it at $\vp'=-\vp$. By symmetry the result depends only on $p=|\vp|$, and we write $\Ctwo(p)$.
+
+\subsection{Fermi momentum}
+\label{sec:fermi_momentum}
+
+A few-body system has no sharp Fermi surface, so $p_F$ is a convention. We use the local Fermi momentum at the trap centre~\cite{Laird2024},
+\begin{equation}
+p_F=(8N_\up)^{1/4}.
+\label{eq:pf}
+\end{equation}
+
+Other works use other conventions. For $6+6$ particles Eq.~(\ref{eq:pf}) gives 2.63, while Ref.~\cite{Holten2022} uses $\sqrt{6}=2.45$ and
+Ref.~\cite{Brandstetter2026} marks 1.9. This matters when the position of a maximum is quoted relative to $p_F$. We therefore compare positions in units of
+$\hbar/l_r$ whenever different works are involved.
