@@ -221,3 +221,22 @@ against finite differences. Network: 2 message-passing layers of width 10 (width
 - Second seed of `agp_backflow` (`out/ansatz_3+3_backflow_seed2`, same start and settings): E 2.983(4), var 2.1, rms C error 0.026(14), peak 1.75(4).
   Both seeds together (120k configurations): rms 0.013, peak 1.78(4) at p=0.66 (grid step 0.22), within 1.6 standard errors of the paper at every p up to 2.9.
 - Suggested ansatz for the sweep over particle numbers: `agp_backflow`. Best network: `agp_ferminet`, to be trained longer.
+
+## Experiment 5: peak of C(p,-p) against particle number, agp_backflow (started 2027-01-02)
+
+**Setup.** r2D=-0.1, eps_b=1.97 first. Each size AGP -> `agp_jastrow_pair` -> `agp_backflow`; C from 120k configurations; peak from a parabola through the
+points within 0.25 p_F of the maximum (`python size_compare.py 1.97 RUN ...`). p_F = (8 N_up)^(1/4) as in Laird et al. NOTE: the 2026 Heidelberg
+paper marks p_F = 1.9 for 6+6 where this formula gives 2.63.
+
+### Validation against Laird et al., 1+1 to 3+3 (`out/sizes_EB1.97_1-3`)
+
+| | E | var | C at peak, VMC / paper | peak p/p_F, VMC / paper | rms C error |
+|---|---|---|---|---|---|
+| 1+1 | 0.0294(8), exact 0.03 | 0.12 | 1.246(2) / 1.245 | 0 / 0 | 0.001 |
+| 2+2 | 1.2148(22) | 0.92 | 1.62(3) / 1.53 | 0 / 0.24 | 0.037 |
+| 3+3 | 2.9761(35) | 2.4 | 1.77(4) / 1.80 | 0.32(1) / 0.35 | 0.017 |
+
+- 2+2 does NOT reproduce the paper below p = 0.3 p_F: C(0) is 0.12 (3.5 standard errors) too high, so the shallow maximum (2% above C(0) in the
+  paper) is missed. Above 0.3 p_F the agreement is within about 0.015. The trained state is rotationally symmetric (log|psi| varies by 0.001 over rotations),
+  so a broken symmetry is not the cause. Open: sampling fluctuation or ansatz error. 4+4 and 5+5 are open shells as well.
+- The bootstrap error of the peak position is too small when the maximum is flat or at p=0 (it gives 0 for 2+2): do not quote it there.
