@@ -1,15 +1,28 @@
-% ============================================================
 \section{Discussion}
 \label{sec:discussion}
 
-\subsection{Accuracy and Limitations of the Variational Ansatz}
+\subsection{How far can the results be trusted?}
 \label{sec:limitations}
-\todo{}
 
-\subsection{Pairing and the Role of Shell Structure}
-\label{sec:pairing_shells}
-\todo{}
+For up to $3+3$ particles the reference data show the remaining error directly. Beyond that only internal measures are left: the variance, the
+spread between seeds, and the agreement between different wave functions. The variance of the final wave function grows from 0.12 ($1+1$) to 2.4 ($3+3$) and 3.1 ($4+4$). Per particle it is 0.06, 0.23, 0.39 and 0.39 for $1+1$ to $4+4$, so
+up to $4+4$ there is no sign of a sudden loss of quality.
 
-\subsection{Computational Cost and Convergence}
-\label{sec:cost}
-\todo{}
+Two limits should be kept in mind. First, the correlator is not variational. Its error is of first order in the error of the wave function, while that of the
+energy is of second order, and Table~\ref{tab:ansatz} contains examples of good energies with poor correlations. Second, the wave function was selected at one point, $3+3$ at $\eb=1.97$, by comparison with the reference. Its success there is in
+part a result of this selection. The independent tests are the other sizes and couplings.
+\todo{Correlator with the final wave function at $\eb=0.79$ and $1.20$.}
+
+\subsection{Comparison with experiment}
+\label{sec:experiment}
+
+The $6+6$ data of Ref.~\cite{Holten2022} at $\eb=1.97$, shown in Fig.~\ref{fig:sizes}, have a broad maximum at about $p_F$ or slightly above, near $3\,\hbar/l_r$, and vanish towards $p=0$ within their large errors.
+The more recent measurement of Ref.~\cite{Brandstetter2026}, with the same number of atoms and almost the same binding energy $E_B=2$, is also described as peaking near the Fermi momentum. Its Fermi momentum, however, is $1.9\,\hbar/l_r$ (Sec.~\ref{sec:fermi_momentum}), only $0.7\,p_F$ in our
+convention. In absolute units the maxima of the two experiments thus appear to lie at different momenta.
+\todo{Read Fig.~2(e) of Ref.~\cite{Brandstetter2026} quantitatively and discuss with the supervisor, or ask the authors, before this paragraph stays.}
+If this is confirmed, the contrast between $3+3$ in theory and $6+6$ in experiment, from which the emergence of a Fermi sea was inferred, would be weaker than it
+appears when each result is quoted relative to its own $p_F$.
+
+Reference~\cite{Brandstetter2026} also gives correlators of $3+3$ atoms, measured and from exact diagonalization, in both real and momentum space. They offer a test of our method
+that is independent of Ref.~\cite{Laird2024}.
+\todo{Real-space $\Ctwo(\rv,\rv)$ for $3+3$ at $\eb=1$, and for $5+5$ against $6+6$ at $\eb=0.47$. The latter tests the suppression of central pairing in closed shells. The experimental resolution has to be included.}

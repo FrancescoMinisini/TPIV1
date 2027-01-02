@@ -1,19 +1,48 @@
-% ============================================================
-% Appendices (main.tex calls \appendix before this file)
-% ============================================================
-
-\section{Numerical Solution of the Two-Body Problem}
-\label{app:two_body}
-% Radial discretization, boundary conditions, root finding for V0.
-\todo{}
-
-\section{Simulation Parameters}
+\section{Simulation parameters}
 \label{app:parameters}
-% Table: chains, samples, discard, iterations, learning rate, diagonal shift,
-% extra shells, Jastrow widths, per population and ansatz.
-\todo{}
 
-\section{Optimization and Sampling Diagnostics}
-\label{app:diagnostics}
-% Energy and variance during optimization, R-hat, acceptance, autocorrelation.
-\todo{}
+\begin{table}[b]
+\caption{Settings of the three stages: 1, Slater and AGP; 2, AGP with further terms; 3, backflow and networks. Every stage starts from the result of the previous one. The sizes $4+4$ to $6+6$ use 1000, 700 and 2000 iterations, with 2500 chains throughout.}
+\label{tab:parameters}
+\begin{ruledtabular}
+\begin{tabular}{lccc}
+ & Stage 1 & Stage 2 & Stage 3\\
+\colrule
+Iterations & 2000 & 700 & 1000\\
+Learning rate $\eta$ & 0.005 & 0.02 & 0.02\\
+Diagonal shift $\lambda$ & 0.1 & 0.01 & 0.01\\
+Update norm limit & none & 1 & 1\\
+Chains & 1000 & 1000 & 2500\\
+Samples/iteration ($10^3$) & 30 & 10 & 10\\
+Final samples ($10^3$) & 100 & 200 & 200\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+Table~\ref{tab:parameters} lists the settings. Successive recorded samples of a chain are separated by 20 Metropolis steps. The Jastrow factor of Eq.~(\ref{eq:jastrow}) has 12 Gaussians with initial widths
+spaced geometrically between 0.05 and 2.5. The matrix $G$ starts as the identity on the occupied orbitals with 0.001 on the other diagonal elements. For $3+3$ it acts on 6 orbitals.
+
+Because the later stages are both longer in total and differently tuned, part of a gain could come from training alone. The control runs in Tables~\ref{tab:terms} and \ref{tab:ansatz}
+exclude this for the comparisons at $\eb=1.97$. For Fig.~\ref{fig:energies} no such controls were run.
+
+\section{Trainable orbitals}
+\label{app:orbitals}
+
+\begin{table}[b]
+\caption{$3+3$ at $\eb=2$, $\rtwo=-0.001$: 300 iterations from the same ``AGP + both'' wave function. The reference energy is 2.675.}
+\label{tab:orbitals}
+\begin{ruledtabular}
+\begin{tabular}{lccc}
+Orbitals & $N_p$ & $E/\hbar\omega_r$ & $\sigma^2$\\
+\colrule
+unchanged (control) & 156 & 2.767(8) & 13.6\\
+own scale and radial shape & 204 & 2.767(8) & 13.4\\
+one more shell & 220 & 2.767(9) & 13.5\\
+neural network per orbital & 572 & 2.770(9) & 13.2\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+Table~\ref{tab:orbitals} shows the test of more flexible one-particle orbitals mentioned in Sec.~\ref{sec:missing}. None lowers the energy. The test covers one system and one seed.
+
+\todo{Appendix on optimization diagnostics: energy, variance, acceptance and $\hat R$ for the final runs, from the saved histories.}

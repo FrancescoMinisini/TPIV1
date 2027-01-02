@@ -1,40 +1,55 @@
-% ============================================================
 \section{Results}
 \label{sec:results}
 
-% ------------------------------------------------------------
-\subsection{Validation}
-\label{sec:validation}
-
-\subsubsection{Non-interacting limit}
-\label{sec:noninteracting}
-% Energies vs exact shell filling; radial density n(r); exchange hole.
-\todo{}
-
-\subsubsection{Two-body problem: VMC versus exact solution}
-\label{sec:two_body_benchmark}
-% Table: E_2 (VMC) vs exact; u(r) vs ln f_0 + r^2/4.
-\todo{}
-
-% ------------------------------------------------------------
-\subsection{Ground-State Energies versus Interaction Strength}
+\subsection{Ground-state energies}
 \label{sec:energies}
-% E_N vs E_B for 1+1, 2+2, 3+3 (Fig. 2b of Laird et al.).
-\todo{}
 
-% ------------------------------------------------------------
-\subsection{Single Determinant versus Paired State}
-\label{sec:slater_vs_agp}
-% Open shell (2+2): Slater--Jastrow vs AGP--Jastrow energies.
-\todo{}
+Figure~\ref{fig:energies} compares the energies at $\rtwo\approx0$ with Ref.~\cite{Laird2024}. The reference curves were read from the vector graphics of the published figure.
 
-% ------------------------------------------------------------
-\subsection{Pair Correlations}
-\label{sec:pair_correlations}
-% Opposite-spin P_updown(r) at several E_B; N=2 compared with |f_0(r)|^2.
-\todo{}
+For $1+1$ particles the exact energy is $2-\eb$. All wave functions reproduce it; the largest deviation among the extended ones is 2.8 standard errors in 18 values.
+This tests the calibration, the local energy and the sampling together.
 
-% ------------------------------------------------------------
-\subsection{Comparison with Explicitly Correlated Gaussian Results}
-\label{sec:comparison_ecg}
-\todo{}
+For $2+2$ and $3+3$ the error of the Slater wave function grows roughly linearly with $\eb$. With both extensions, the AGP error at $\eb=2$ falls from 0.202 to 0.036 ($2+2$) and from 0.845 to 0.088 ($3+3$).
+At $\eb=0.1$ all wave functions, including the Slater state, lie 0.02--0.03 above the reference. At $\eb=0$ the curve for $3+3$ is itself 0.06 below the exact value 10, so
+differences of this size at weak coupling are within the accuracy of reading the figure.
+
+Backflow has so far been applied only at $\rtwo=-0.1$, where no reference energies are published.
+\todo{Run backflow for $2+2$ and $3+3$ at $\rtwo=-0.001$ and add it to Fig.~\ref{fig:energies}: the only direct test of its energy.}
+
+\subsection{Correlations for up to six particles}
+\label{sec:small}
+
+\begin{table}
+\caption{Final wave function (AGP + both + backflow) at $\eb=1.97$, $\rtwo=-0.1$, with 120\,000 configurations for $\Ctwo$. Maxima from a parabolic fit; $C_{\max}$ and the rms deviation $\Delta C$
+in units of $10^{-2}l_r^4$. Reference values from Ref.~\cite{Laird2024} in brackets.}
+\label{tab:sizes}
+\begin{ruledtabular}
+\begin{tabular}{lccccc}
+ & $E/\hbar\omega_r$ & $\sigma^2$ & $C_{\max}$ & $p_{\max}/p_F$ & $\Delta C$\\
+\colrule
+$1+1$ & 0.0294(8) & 0.12 & 1.246(2) [1.245] & 0 [0] & 0.001\\
+$2+2$ & 1.2148(22) & 0.92 & 1.62(3) [1.53] & 0 [0.24] & 0.037\\
+$3+3$ & 2.9761(35) & 2.4 & 1.77(4) [1.80] & 0.32(1) [0.35] & 0.017\\
+\end{tabular}
+\end{ruledtabular}
+\end{table}
+
+\begin{figure}
+\includegraphics[width=\columnwidth]{size_correlator}
+\caption{Opposite-momentum correlator at $\eb=1.97$, $\rtwo=-0.1$ for different particle numbers. Symbols: this work. Lines: Ref.~\cite{Laird2024}. Crosses: experiment with $6+6$ atoms~\cite{Holten2022}, as
+reproduced in Ref.~\cite{Laird2024}. \todo{Add $4+4$ to $6+6$.}}
+\label{fig:sizes}
+\end{figure}
+
+Table~\ref{tab:sizes} and Fig.~\ref{fig:sizes} show the correlator of the final wave function. For $1+1$ the agreement is at the level of 0.1\%. For $3+3$ the whole curve is reproduced within two standard errors, including the
+maximum at $p\approx0.3\,p_F$, well below the Fermi momentum. We thus confirm the central result of Ref.~\cite{Laird2024} with an independent method.
+
+The open shell $2+2$ is reproduced less well. Above $0.3\,p_F$ the curves differ by about 0.015 or less, but $\Ctwo(0)=1.62(3)$ is 3.5 standard errors above the reference, 1.50. The
+maximum of the reference is only 2\% higher than its value at $p=0$, and our data do not resolve it. The trained state is rotationally symmetric, so a broken symmetry is not the cause. We cannot yet tell a statistical fluctuation from a defect of the wave function.
+\todo{Second seed and more configurations for $2+2$. This matters for $4+4$ and $5+5$, which are open shells too.}
+
+\subsection{Towards twelve particles}
+\label{sec:large}
+
+\todo{Runs in progress at $\eb=1.97$, $\rtwo=-0.1$. The $4+4$ energy is available: $E=5.471(5)$, $\sigma^2=3.1$. Missing: correlator of $4+4$; everything for $5+5$ and $6+6$. Planned: curves in Fig.~\ref{fig:sizes}, and a figure of
+$p_{\max}$ against particle number, in units of $p_F$ and of $\hbar/l_r$, with the experimental value.}

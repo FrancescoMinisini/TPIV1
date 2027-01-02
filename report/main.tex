@@ -1,70 +1,53 @@
 % ============================================================
 %  Project report: VMC study of few-fermion systems in a 2D trap
-%  Build: pdflatex main && bibtex main && pdflatex main && pdflatex main
-%         (or: latexmk -pdf main.tex, or upload the folder to Overleaf)
+%  Build:   tectonic main.tex     (or: latexmk -pdf main.tex, or upload the folder to Overleaf)
+%  Figures: python make_figures.py
+%  Plan and open points: ROADMAP.md
 % ============================================================
-\documentclass[11pt,a4paper]{article}
+\documentclass[aps,pra,twocolumn,superscriptaddress,nofootinbib,floatfix]{revtex4-2}
 
-% ---------- Layout and fonts ----------
-\usepackage[margin=2.5cm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
-\usepackage{lmodern}
-\usepackage{microtype}
-
-% ---------- Mathematics ----------
-\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsmath,amssymb}
 \usepackage{bm}
-\usepackage{mathtools}
-
-% ---------- Figures and tables ----------
 \usepackage{graphicx}
 \graphicspath{{figures/}}
-\usepackage{subcaption}
 \usepackage{booktabs}
-\usepackage{siunitx}
-
-% ---------- References ----------
 \usepackage[dvipsnames]{xcolor}
 \usepackage[colorlinks=true,linkcolor=NavyBlue,citecolor=NavyBlue,urlcolor=NavyBlue]{hyperref}
-\usepackage[capitalise,noabbrev]{cleveref}
 
 % ---------- Notation (keep symbols consistent across sections) ----------
 \newcommand{\up}{\uparrow}
 \newcommand{\dn}{\downarrow}
-\newcommand{\EB}{E_B}                         % free-space two-body binding energy
+\newcommand{\eb}{\epsilon_b}                  % two-body binding energy in the trap
+\newcommand{\rtwo}{r_{\mathrm{2D}}}           % effective range
 \newcommand{\EL}{E_{\mathrm{L}}}              % local energy
-\newcommand{\vr}{\mathbf{r}}
+\newcommand{\rv}{\mathbf{r}}
+\newcommand{\vp}{\mathbf{p}}
+\newcommand{\vs}{\mathbf{s}}
+\newcommand{\vt}{\mathbf{t}}
 \newcommand{\R}{\mathbf{R}}                   % all particle coordinates
+\newcommand{\Y}{\mathbf{Y}}                   % all coordinates but one pair
+\newcommand{\Ctwo}{C^{(2)}}
 \newcommand{\expval}[1]{\left\langle #1 \right\rangle}
 
 % ---------- Drafting helper: delete before submission ----------
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 
-% ============================================================
-\title{%
-  Emergence of Pairing in Few-Fermion Systems in a Two-Dimensional Harmonic Trap:\\
-  a Variational Monte Carlo Study%
-}
-\author{%
-  \todo{Author name(s)}\\[0.5ex]
-  \small Supervisor: \todo{name}\\
-  \small \todo{Course, institution}%
-}
-\date{\today}
-% ============================================================
-
 \begin{document}
 
-\maketitle
+\title{Emergence of pairing in few-fermion systems in a two-dimensional harmonic trap:\\
+a variational Monte Carlo study}
+\author{\todo{Author name(s)}}
+\affiliation{\todo{Course, institution; supervisor}}
+\date{\today}
 
 \input{sections/00_abstract}
-
-\tableofcontents
-\newpage
+\maketitle
 
 \input{sections/01_introduction}
 \input{sections/02_model_method}
+\input{sections/02b_wavefunctions}
 \input{sections/03_results}
 \input{sections/04_discussion}
 \input{sections/05_conclusion}
@@ -72,9 +55,6 @@
 \appendix
 \input{sections/A_appendix}
 
-% Lists every entry of references.bib. Remove once the text cites its sources.
-\nocite{*}
-\bibliographystyle{unsrt}
 \bibliography{references}
 
 \end{document}

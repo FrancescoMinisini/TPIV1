@@ -1,94 +1,150 @@
-% ============================================================
-\section{Model and Method}
-\label{sec:model_method}
+\section{Model}
+\label{sec:model}
 
-% ------------------------------------------------------------
-\subsection{System and Hamiltonian}
+\subsection{Hamiltonian}
 \label{sec:hamiltonian}
-% N_up + N_down fermions, equal masses, 2D isotropic harmonic trap.
-% Oscillator units hbar = m = omega = 1.
-\todo{}
 
-% ------------------------------------------------------------
-\subsection{Interaction Potential and Two-Body Problem}
-\label{sec:two_body}
+We consider $N=N_\up+N_\dn$ fermions of mass $m$ with $N_\up=N_\dn$ in an isotropic two-dimensional harmonic trap of frequency $\omega_r$.
+Throughout we use units $\hbar=m=\omega_r=1$; lengths are then in units of $l_r=\sqrt{\hbar/m\omega_r}$. The Hamiltonian is
+\begin{equation}
+H=\sum_{i=1}^{N}\left(-\frac{\nabla_i^2}{2}+\frac{r_i^2}{2}\right)+\sum_{i\in\up}\sum_{j\in\dn}V(|\rv_i-\rv_j|).
+\label{eq:hamiltonian}
+\end{equation}
+Without interactions the single-particle levels are $n+1$ with degeneracy $n+1$, $n=0,1,2,\dots$ The ground states of $1+1$, $3+3$ and $6+6$
+particles are closed shells; those of $2+2$, $4+4$ and $5+5$ have a partially filled shell.
 
-\subsubsection{Interaction potential}
-\label{sec:potential}
-% Opposite-spin attraction V(r) = -V0 sech^2(r/R0); range R0.
-\todo{}
+Following Ref.~\cite{Laird2024}, particles of opposite spin interact through
+\begin{equation}
+V(r)=V_0\left[e^{-r^2/2r_0^2}-r\,e^{-r^2/8r_0^2}\right],\qquad V_0<0,
+\label{eq:potential}
+\end{equation}
+an attractive well surrounded by a weak repulsive barrier. Two parameters are needed because the scattering of atoms in a layer of
+finite thickness is described at low energy by two numbers: a binding energy and an effective range. A thickness $l_z$ corresponds to
+$\rtwo=-l_z^2\ln 2$, and the trap of Ref.~\cite{Holten2022} to $\rtwo\approx-0.1\,l_r^2$~\cite{Laird2024}.
 
-\subsubsection{Calibration to the binding energy}
+\subsection{Calibration of the interaction}
 \label{sec:calibration}
-% Free-space relative problem: V0 (and R0) from E_B and the effective range r_2D.
-\todo{}
 
-\subsubsection{Exact solution in the trap}
-\label{sec:two_body_trap}
-% Same V0 with the trap: exact E_2 and relative wave function f_0(r), used as benchmark.
-\todo{}
+For every pair $(\eb,\rtwo)$ we determine $(V_0,r_0)$ from the two-body problem. The binding energy is defined as in Ref.~\cite{Laird2024} by
+the exact energy of two particles in the trap,
+\begin{equation}
+E_{1+1}=2-\eb .
+\label{eq:eb}
+\end{equation}
+The centre of mass contributes 1, so the lowest eigenvalue of the relative motion must be $1-\eb$. For fixed $r_0$ we solve the radial
+equation on a grid with 100 points per $r_0$ and find $V_0$ by root finding. We then integrate the free-space $s$-wave equation outwards, extract
+the phase shift, and obtain $\rtwo$ from
+\begin{equation}
+\cot\delta(k)=\frac{2}{\pi}\left[\gamma+\ln\frac{k a_{\mathrm{2D}}}{2}\right]+\frac{k^2\rtwo}{\pi}+O(k^4).
+\label{eq:effective_range}
+\end{equation}
+An outer root search in $r_0$ fixes $\rtwo$. We use $\rtwo=-0.001$, effectively zero, where Ref.~\cite{Laird2024} gives ground-state
+energies, and $\rtwo=-0.1$, where it gives correlations. At $\eb\approx2$ the two differ considerably: $r_0=0.031$ and $V_0=-400$ in the
+first case, $r_0=0.095$ and $V_0=-89$ in the second. The well is always much narrower than the trap. This separation of scales makes the sampling
+and the choice of the wave function demanding.
 
-% ------------------------------------------------------------
+\subsection{Fermi momentum}
+\label{sec:fermi_momentum}
+
+A few-body system has no sharp Fermi surface, so $p_F$ is a convention. We use the local Fermi momentum at the trap centre~\cite{Laird2024},
+\begin{equation}
+p_F=(8N_\up)^{1/4}.
+\label{eq:pf}
+\end{equation}
+Other works use other conventions, which matters when the position of a maximum is quoted relative to $p_F$. For $6+6$ particles Eq.~(\ref{eq:pf})
+gives 2.63. Reference~\cite{Holten2022} uses $\sqrt{2E_F}=2.45$ with $E_F=3$, the highest occupied level. Reference~\cite{Brandstetter2026} marks 1.9,
+which is $\sqrt{E_F}$ with $E_F=3.5$, without the factor 2. We therefore compare positions in units of $\hbar/l_r$ whenever different works are involved.
+
+\section{Method}
+\label{sec:method}
+
 \subsection{Variational Monte Carlo}
 \label{sec:vmc}
 
-\subsubsection{Variational principle and local energy}
-\label{sec:variational_principle}
-\todo{}
+For a real trial function $\Psi_\theta(\R)$, $\R=(\rv_1,\dots,\rv_N)$, the energy is an average over the density $|\Psi_\theta|^2$,
+\begin{equation}
+E(\theta)=\expval{\EL}_{|\Psi_\theta|^2}\ge E_0,\qquad \EL(\R)=\frac{H\Psi_\theta(\R)}{\Psi_\theta(\R)} .
+\label{eq:energy}
+\end{equation}
+For an exact eigenstate $\EL$ is constant. Its variance $\sigma^2$ therefore measures the quality of $\Psi_\theta$ even where no reference energy exists,
+and we use it throughout.
 
-\subsubsection{Metropolis sampling}
-\label{sec:metropolis}
-\todo{}
+Configurations are drawn with the Metropolis algorithm~\cite{Metropolis1953}, with Gaussian moves of all particles and 1000--2500 independent
+chains. The step starts at $0.3$ and is reduced by 10\% after each iteration whose acceptance falls below one half. The parameters are optimized with stochastic
+reconfiguration~\cite{Sorella1998,BeccaSorella2017}: the energy gradient $g$ is preconditioned with the covariance matrix $S$ of the
+logarithmic derivatives of $\Psi_\theta$,
+\begin{equation}
+\theta\to\theta-\eta\,(S+\lambda)^{-1}g .
+\label{eq:sr}
+\end{equation}
+With at most about 2000 parameters the linear system can be solved directly. For the extended wave functions of Sec.~\ref{sec:ansatz} the update must also
+be limited to unit norm; without this, optimizing all terms together diverged. All final numbers come from
+new samples at fixed parameters. The implementation uses NetKet~\cite{NetKet3} and JAX~\cite{JAX2018}, in double precision; settings are
+listed in Appendix~\ref{app:parameters}.
 
-% ------------------------------------------------------------
-\subsection{Trial Wave Functions}
-\label{sec:ansatz}
+\subsection{Momentum correlations}
+\label{sec:correlator}
 
-\subsubsection{Single-particle orbitals and shell filling}
-\label{sec:orbitals}
-% 2D oscillator orbitals, shell degeneracies, closed vs open shells.
-\todo{}
+The central observable is the connected correlation between opposite spins~\cite{Holten2022,Laird2024},
+\begin{equation}
+\Ctwo(\vp,\vp')=\expval{n_\up(\vp)\,n_\dn(\vp')}-\expval{n_\up(\vp)}\expval{n_\dn(\vp')},
+\label{eq:c2}
+\end{equation}
+evaluated at $\vp'=-\vp$ and averaged over directions, $\Ctwo(p)$. It vanishes without interactions.
 
-\subsubsection{Slater--Jastrow wave function}
-\label{sec:slater_jastrow}
-\todo{}
+\paragraph{Direct estimator.}
+Momentum densities are off-diagonal in position. Let $\rv$ and $\rv'$ be the positions of one particle of each spin and $\Y$ those of the other $N-2$.
+Writing the expectation value as an average over $|\Psi|^2$ gives
+\begin{multline}
+\expval{n_\up(\vp)n_\dn(\vp')}=\frac{N_\up N_\dn}{(2\pi)^4}
+\Bigl\langle\int\!d\vs\,d\vt\;e^{-i\vp\cdot(\vs-\rv)-i\vp'\cdot(\vt-\rv')}\\
+\times\frac{\Psi(\vs,\vt,\Y)}{\Psi(\rv,\rv',\Y)}\Bigr\rangle_{|\Psi|^2},
+\label{eq:direct}
+\end{multline}
+where the integral can be sampled with any density $q(\vs,\vt)$. This was our first implementation.
+Its mean is correct, but its second moment is
+\begin{equation}
+\begin{split}
+&\int\!d\Y\,d\rv\,d\rv'\,|\Psi(\rv,\rv',\Y)|^2\int\!d\vs\,d\vt\,\frac{1}{q(\vs,\vt)}\,\frac{\Psi(\vs,\vt,\Y)^2}{\Psi(\rv,\rv',\Y)^2}\\
+&\quad=\int\!d\rv\,d\rv'\;\times\int\!d\Y\,d\vs\,d\vt\,\frac{\Psi(\vs,\vt,\Y)^2}{q(\vs,\vt)}=\infty ,
+\end{split}
+\label{eq:infinite_variance}
+\end{equation}
+up to normalization. The density of the old positions cancels, and what is left is the area of the plane. Rare configurations with one particle far out, where
+$\Psi$ is small, carry enormous weights. No choice of $q$ helps, because $q$ does not act on the old positions.
+In practice this is easy to miss: individual runs look reasonable, and error bars computed from them are unreliable.
 
-\subsubsection{AGP--Jastrow (paired) wave function}
-\label{sec:agp_jastrow}
-% Antisymmetrized geminal power: pair orbital built on an extended set of shells.
-\todo{}
+\paragraph{Pair-integrated estimator.}
+The remedy is to integrate the old positions out as well. With
+\begin{align}
+A(\vp,\vp';\Y)&=\int\!d\rv\,d\rv'\,e^{-i\vp\cdot\rv-i\vp'\cdot\rv'}\,\Psi(\rv,\rv',\Y),\\
+Z(\Y)&=\int\!d\rv\,d\rv'\,|\Psi(\rv,\rv',\Y)|^2,
+\end{align}
+one finds
+\begin{equation}
+\expval{n_\up(\vp)n_\dn(\vp')}=\frac{N_\up N_\dn}{(2\pi)^4}\expval{\frac{|A(\vp,\vp';\Y)|^2}{Z(\Y)}}_{\Y}.
+\label{eq:pair_integrated}
+\end{equation}
+This is the conditional expectation of the direct estimator at fixed $\Y$ (Rao--Blackwell), so its variance can only be smaller.
+It is positive, and by Parseval's theorem $|A|^2/Z$ integrates to $(2\pi)^4$ over both momenta for every $\Y$,
+so no single configuration can dominate the average.
+The one-body densities are treated in the same way, with one particle integrated out.
 
-\subsubsection{Jastrow factor}
-\label{sec:jastrow}
-% u(r) as a sum of Gaussians with fixed, geometrically spaced widths.
-\todo{}
+The inner integrals are computed for each sampled $\Y$ with 512 points. Half are drawn from a Gaussian of the size of the trap, and half close to
+a particle of opposite spin, with widths 0.1 and 0.3, because $\Psi$ has a narrow maximum there. Two sources of bias remain. In $|A|^2$ the
+diagonal terms of the double sum are left out, which makes it unbiased. The ratio $|A|^2/Z$ has a bias inversely proportional to the number of points, whose leading order is
+removed with a jackknife over 8 groups.
 
-% ------------------------------------------------------------
-\subsection{Wave-Function Optimization}
-\label{sec:optimization}
-% Energy gradient, stochastic reconfiguration, learning rate, diagonal shift,
-% warm starts across interaction strengths.
-\todo{}
+\paragraph{Validation.}
+For $1+1$ particles the correlator of the \emph{same} trial function can be obtained by deterministic quadrature. At $\eb=1.97$, in units of
+$10^{-2}l_r^4$, where the maximum of $\Ctwo$ is 1.25, the rms error is 0.0017 for the new estimator and 0.0120 for the direct one.
+\todo{Commit the script of this check and state the sample sizes. Add a figure: both estimators against the quadrature, and the distribution of the weights.}
 
-% ------------------------------------------------------------
-\subsection{Observables and Statistical Analysis}
-\label{sec:observables}
-
-\subsubsection{Energy and variance}
-\label{sec:energy_estimator}
-\todo{}
-
-\subsubsection{Radial density and pair distribution function}
-\label{sec:density_pair}
-\todo{}
-
-\subsubsection{Error estimation and convergence diagnostics}
+\subsection{Error bars}
 \label{sec:errors}
-% Autocorrelation time, error of the mean, R-hat across chains, acceptance rate.
-\todo{}
 
-% ------------------------------------------------------------
-\subsection{Implementation}
-\label{sec:implementation}
-% NetKet + JAX, code structure, numerical choices; parameters in Appendix B.
-\todo{}
+Energy errors are standard errors over chains. Samples are almost independent (integrated autocorrelation time at most 1.13 recorded samples for the final
+wave function) and the chains agree ($\hat R\le1.010$). Errors of $\Ctwo$ are
+computed from 20 groups of independent chains. Values at different $p$ come from the same configurations and are correlated, so a smooth deviation
+over several neighbouring points counts as one deviation. Repeated measurements of the same wave function type differed
+slightly more at low $p$ than these errors suggest. We therefore draw no conclusions from differences below $0.1\times10^{-2}l_r^4$ there.

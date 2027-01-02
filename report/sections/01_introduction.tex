@@ -1,11 +1,29 @@
-% ============================================================
 \section{Introduction}
 \label{sec:introduction}
 
-% Motivation: pairing and superfluidity in Fermi systems; mesoscopic
-% 2D Fermi gases built atom by atom (Bayha et al. 2020, Holten et al. 2022).
-% Open question: when does a "Fermi puddle" become a "Fermi sea"?
-% Reference study: Laird et al. (ECG method, up to 3+3 fermions).
-% This work: VMC (NetKet) on the same systems, compared with their results.
-% Outline of the report.
-\todo{Introduction}
+Two fermions on top of a filled Fermi sea form a bound state for arbitrarily weak attraction~\cite{Cooper1956}.
+The argument relies on the sea: Pauli blocking removes the low-momentum states, so pairs form from
+states close to the Fermi surface. It is not obvious what remains of this picture when the ``sea'' consists of a few particles.
+
+Experiments with ultracold $^6$Li atoms can now address this question. Ground states with a chosen number of atoms
+are prepared in a quasi-two-dimensional harmonic trap, and every atom is detected with its spin.
+Spectroscopy of 6 and 12 atoms has revealed a few-body precursor of the
+normal-to-superfluid transition~\cite{Bayha2020}, predicted earlier from exact diagonalization~\cite{Bjerlin2016}.
+Imaging in momentum space has shown that in a system of $6+6$ atoms the correlations between opposite spins and opposite
+momenta are largest at the Fermi momentum~\cite{Holten2022}. More recently, pair correlations were also measured in real space, for
+different particle numbers and for closed and open shells~\cite{Brandstetter2026}.
+
+On the theory side, Laird \textit{et al.}~\cite{Laird2024} computed the same momentum correlations with explicitly correlated
+Gaussians. Their results are numerically almost exact, but the cost of antisymmetrizing the basis functions limits them to $3+3$ particles.
+Up to this size the correlations are largest well \emph{below} the Fermi momentum. They conclude that a Fermi sea, in the sense of effective
+Pauli blocking, emerges between 6 and 12 particles, and they name $4+4$, $5+5$ and $6+6$ as the calculations needed to confirm it.
+
+Variational Monte Carlo (VMC)~\cite{McMillan1965,Foulkes2001} is a natural candidate for these sizes. Antisymmetry is imposed by determinants, at a
+cost that grows polynomially with the particle number. The price is a bias: the result is only as good as
+the trial wave function. This report is therefore about two questions. Which wave function is good enough,
+and how do we know? And how can momentum correlations be measured reliably from Monte Carlo samples?
+
+Section~\ref{sec:model} defines the model and Sec.~\ref{sec:method} the method, including the estimator of the
+momentum correlations, which turned out to be the main technical difficulty. Section~\ref{sec:ansatz} describes how the wave function was developed and
+which data decided each step. Section~\ref{sec:results} compares the results with Ref.~\cite{Laird2024} and extends them to larger systems.
+Section~\ref{sec:discussion} discusses the limits of the approach and the comparison with experiment.
