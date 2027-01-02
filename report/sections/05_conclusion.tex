@@ -1,6 +1,11 @@
-% ============================================================
-\section{Conclusion and Outlook}
+\section{Conclusion}
 \label{sec:conclusion}
-% Summary of findings; next steps (larger N, neural-network ansatz,
-% momentum-space pair correlations, excited states).
-\todo{}
+
+We have developed a variational Monte Carlo description of few attractive fermions in a two-dimensional trap. Two steps were decisive. Integrating out the positions of the observed pair turns the
+momentum correlator from an estimator with infinite variance into a well-behaved one. And adding correlations one at a time, each against a control, showed where the
+initial wave function failed: in clusters of more than two particles, and in the dependence of the orbitals on the other particles. The resulting wave function has 174 parameters and reproduces the correlator of $3+3$ fermions of Ref.~\cite{Laird2024} within statistical errors.
+For $2+2$ a discrepancy at low momentum remains open.
+
+\todo{Result and interpretation for $4+4$ to $6+6$.}
+
+Natural extensions are longer optimizations of the AGP-FermiNet, which already gives the lowest energy, and real-space correlations, which can now be compared with experiment.
